@@ -1,0 +1,248 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Services\AccessScopeService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class RegionAndVillageController extends Controller
+{
+    public function __construct(private readonly AccessScopeService $scopeService)
+    {
+    }
+
+    public function provinces(): JsonResponse
+    {
+        $data = DB::table('provinces')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar provinsi.',
+            'data' => $data,
+        ]);
+    }
+
+    public function regencies(Request $request): JsonResponse
+    {
+        $query = DB::table('regencies')->orderBy('name');
+
+        if ($request->filled('province_id')) {
+            $query->where('province_id', (int) $request->query('province_id'));
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar kabupaten/kota.',
+            'data' => $query->get(),
+        ]);
+    }
+
+    public function districts(Request $request): JsonResponse
+    {
+        $query = DB::table('districts')->orderBy('name');
+
+        if ($request->filled('regency_id')) {
+            $query->where('regency_id', (int) $request->query('regency_id'));
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar kecamatan.',
+            'data' => $query->get(),
+        ]);
+    }
+
+    public function villages(Request $request): JsonResponse
+    {
+        $query = DB::table('villages')
+            ->join('districts', 'villages.district_id', '=', 'districts.id')
+            ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
+            ->join('provinces', 'regencies.province_id', '=', 'provinces.id')
+            ->whereNull('villages.deleted_at')
+            ->where('villages.is_active', true)
+            ->select(
+                'villages.id',
+                'villages.code',
+                'villages.name',
+                'villages.is_active',
+                'districts.id as district_id',
+                'districts.name as district_name',
+                'regencies.id as regency_id',
+                'regencies.name as regency_name',
+                'provinces.id as province_id',
+                'provinces.name as province_name'
+            );
+
+        if ($request->filled('regency_id')) {
+            $query->where('regencies.id', (int) $request->query('regency_id'));
+        }
+
+        if ($request->filled('district_id')) {
+            $query->where('districts.id', (int) $request->query('district_id'));
+        }
+
+        if ($request->filled('search')) {
+            $search = '%'.$request->query('search').'%';
+            $query->where('villages.name', 'like', $search);
+        }
+
+        $perPage = min(max((int) $request->query('per_page', 12), 1), 100);
+        $paginator = $query->orderBy('villages.name')->paginate($perPage);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar desa.',
+            'data' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ],
+        ]);
+    }
+
+    public function showVillageProfile(int $villageId): JsonResponse
+    {
+        $village = DB::table('villages')
+            ->join('districts', 'villages.district_id', '=', 'districts.id')
+            ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
+            ->join('provinces', 'regencies.province_id', '=', 'provinces.id')
+            ->where('villages.id', $villageId)
+            ->whereNull('villages.deleted_at')
+            ->select(
+                'villages.*',
+                'districts.name as district_name',
+                'regencies.name as regency_name',
+                'provinces.name as province_name'
+            )
+            ->first();
+
+        if (!$village) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Desa tidak ditemukan.',
+            ], 404);
+        }
+
+        $profile = DB::table('village_profiles')
+            ->where('village_id', $villageId)
+            ->whereNull('deleted_at')
+            ->latest('id')
+            ->first();
+
+        $facilities = DB::table('village_facilities')
+            ->where('village_id', $villageId)
+            ->whereNull('deleted_at')
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Detail profil desa.',
+            'data' => [
+                'village' => $village,
+                'profile' => $profile,
+                'facilities' => $facilities,
+            ],
+        ]);
+    }
+
+    public function upsertVillageProfile(Request $request, int $villageId): JsonResponse
+    {
+        $user = $request->user();
+
+        if (!$this->scopeService->canAccessVillage($user->id, $villageId)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Scope wilayah Anda tidak mencakup desa ini.',
+            ], 403);
+        }
+
+        $villageExists = DB::table('villages')->where('id', $villageId)->whereNull('deleted_at')->exists();
+        if (!$villageExists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Desa tidak ditemukan.',
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'history' => ['nullable', 'string'],
+            'vision' => ['nullable', 'string'],
+            'mission' => ['nullable', 'string'],
+            'government_structure' => ['nullable', 'array'],
+            'area_hectares' => ['nullable', 'numeric', 'min:0'],
+            'population_count' => ['nullable', 'integer', 'min:0'],
+            'hamlet_count' => ['nullable', 'integer', 'min:0'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'address' => ['nullable', 'string'],
+            'contact_phone' => ['nullable', 'string', 'max:30'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
+            'status' => ['required', 'string', Rule::in(['draft', 'published', 'archived'])],
+        ]);
+
+        $now = now();
+        $existing = DB::table('village_profiles')
+            ->where('village_id', $villageId)
+            ->whereNull('deleted_at')
+            ->first();
+
+        $payload = [
+            'history' => $validated['history'] ?? ($existing->history ?? null),
+            'vision' => $validated['vision'] ?? ($existing->vision ?? null),
+            'mission' => $validated['mission'] ?? ($existing->mission ?? null),
+            'government_structure' => array_key_exists('government_structure', $validated)
+                ? json_encode($validated['government_structure'])
+                : ($existing->government_structure ?? null),
+            'area_hectares' => $validated['area_hectares'] ?? ($existing->area_hectares ?? null),
+            'population_count' => $validated['population_count'] ?? ($existing->population_count ?? null),
+            'hamlet_count' => $validated['hamlet_count'] ?? ($existing->hamlet_count ?? null),
+            'latitude' => $validated['latitude'] ?? ($existing->latitude ?? null),
+            'longitude' => $validated['longitude'] ?? ($existing->longitude ?? null),
+            'address' => $validated['address'] ?? ($existing->address ?? null),
+            'contact_phone' => $validated['contact_phone'] ?? ($existing->contact_phone ?? null),
+            'contact_email' => $validated['contact_email'] ?? ($existing->contact_email ?? null),
+            'status' => $validated['status'],
+            'updated_at' => $now,
+        ];
+
+        if ($existing) {
+            DB::table('village_profiles')->where('id', $existing->id)->update($payload);
+            $profileId = $existing->id;
+            $action = 'village_profile.updated';
+        } else {
+            $payload['village_id'] = $villageId;
+            $payload['created_at'] = $now;
+            $profileId = DB::table('village_profiles')->insertGetId($payload);
+            $action = 'village_profile.created';
+        }
+
+        $this->scopeService->logAudit(
+            $user->id,
+            $action,
+            'village_profiles',
+            $profileId,
+            $existing ? (array) $existing : null,
+            $payload,
+            $request->ip(),
+            $request->userAgent()
+        );
+
+        $updated = DB::table('village_profiles')->find($profileId);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Profil desa berhasil disimpan.',
+            'data' => $updated,
+        ]);
+    }
+}
