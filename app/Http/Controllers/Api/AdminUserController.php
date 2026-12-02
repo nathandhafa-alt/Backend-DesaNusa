@@ -24,7 +24,6 @@ class AdminUserController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
-            'role' => 'admin',
             'password' => Hash::make($validated['password']),
             'is_active' => 1,
             'email_verified_at' => now(),
@@ -35,33 +34,22 @@ class AdminUserController extends Controller
         $id = DB::table('users')->insertGetId($payload);
 
         if (Schema::hasTable('roles') && Schema::hasTable('user_roles')) {
-            $adminRoleId = null;
+            $adminRoleId = DB::table('roles')
+                ->whereIn('name', ['village_admin', 'district_admin', 'regency_admin', 'province_admin', 'super_admin'])
+                ->orderByRaw("CASE name WHEN 'village_admin' THEN 1 WHEN 'super_admin' THEN 2 ELSE 3 END")
+                ->value('id') ?? 5;
 
-            if (Schema::hasColumn('roles', 'slug')) {
-                $adminRoleId = DB::table('roles')
-                    ->whereIn('slug', ['admin', 'admin_desa', 'super_admin'])
-                    ->value('id');
-            }
+            $pivotPayload = array_filter([
+                'user_id' => $id,
+                'role_id' => $adminRoleId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ], fn ($val, $col) => Schema::hasColumn('user_roles', $col) && $val !== null, ARRAY_FILTER_USE_BOTH);
 
-            if (!$adminRoleId && Schema::hasColumn('roles', 'name')) {
-                $adminRoleId = DB::table('roles')
-                    ->whereIn('name', ['admin', 'Admin', 'Admin Desa', 'Super Admin'])
-                    ->value('id');
-            }
-
-            if ($adminRoleId) {
-                $pivotPayload = array_filter([
-                    'user_id' => $id,
-                    'role_id' => $adminRoleId,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ], fn ($val, $col) => Schema::hasColumn('user_roles', $col) && $val !== null, ARRAY_FILTER_USE_BOTH);
-
-                DB::table('user_roles')->updateOrInsert(
-                    ['user_id' => $id, 'role_id' => $adminRoleId],
-                    $pivotPayload
-                );
-            }
+            DB::table('user_roles')->updateOrInsert(
+                ['user_id' => $id],
+                $pivotPayload
+            );
         }
 
         $created = DB::table('users')->where('id', $id)->first();
