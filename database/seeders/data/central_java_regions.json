@@ -1,0 +1,2521 @@
+{
+    "source":  "https://wilayah.id/api",
+    "province_code":  "33",
+    "province_name":  "Jawa Tengah",
+    "regencies":  [
+                      {
+                          "code":  "3301",
+                          "name":  "Kabupaten Cilacap",
+                          "districts":  [
+                                            {
+                                                "code":  "3301010",
+                                                "name":  "Kedungreja"
+                                            },
+                                            {
+                                                "code":  "3301020",
+                                                "name":  "Kesugihan"
+                                            },
+                                            {
+                                                "code":  "3301030",
+                                                "name":  "Adipala"
+                                            },
+                                            {
+                                                "code":  "3301040",
+                                                "name":  "Binangun"
+                                            },
+                                            {
+                                                "code":  "3301050",
+                                                "name":  "Nusawungu"
+                                            },
+                                            {
+                                                "code":  "3301060",
+                                                "name":  "Kroya"
+                                            },
+                                            {
+                                                "code":  "3301070",
+                                                "name":  "Maos"
+                                            },
+                                            {
+                                                "code":  "3301080",
+                                                "name":  "Jeruklegi"
+                                            },
+                                            {
+                                                "code":  "3301090",
+                                                "name":  "Kawunganten"
+                                            },
+                                            {
+                                                "code":  "3301100",
+                                                "name":  "Gandrungmangu"
+                                            },
+                                            {
+                                                "code":  "3301110",
+                                                "name":  "Sidareja"
+                                            },
+                                            {
+                                                "code":  "3301120",
+                                                "name":  "Karangpucung"
+                                            },
+                                            {
+                                                "code":  "3301130",
+                                                "name":  "Cimanggu"
+                                            },
+                                            {
+                                                "code":  "3301140",
+                                                "name":  "Majenang"
+                                            },
+                                            {
+                                                "code":  "3301150",
+                                                "name":  "Wanareja"
+                                            },
+                                            {
+                                                "code":  "3301160",
+                                                "name":  "Dayeuhluhur"
+                                            },
+                                            {
+                                                "code":  "3301170",
+                                                "name":  "Sampang"
+                                            },
+                                            {
+                                                "code":  "3301180",
+                                                "name":  "Cipari"
+                                            },
+                                            {
+                                                "code":  "3301190",
+                                                "name":  "Patimuan"
+                                            },
+                                            {
+                                                "code":  "3301200",
+                                                "name":  "Bantarsari"
+                                            },
+                                            {
+                                                "code":  "3301210",
+                                                "name":  "Cilacap Selatan"
+                                            },
+                                            {
+                                                "code":  "3301220",
+                                                "name":  "Cilacap Tengah"
+                                            },
+                                            {
+                                                "code":  "3301230",
+                                                "name":  "Cilacap Utara"
+                                            },
+                                            {
+                                                "code":  "3301240",
+                                                "name":  "Kampung Laut"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3302",
+                          "name":  "Kabupaten Banyumas",
+                          "districts":  [
+                                            {
+                                                "code":  "3302010",
+                                                "name":  "Lumbir"
+                                            },
+                                            {
+                                                "code":  "3302020",
+                                                "name":  "Wangon"
+                                            },
+                                            {
+                                                "code":  "3302030",
+                                                "name":  "Jatilawang"
+                                            },
+                                            {
+                                                "code":  "3302040",
+                                                "name":  "Rawalo"
+                                            },
+                                            {
+                                                "code":  "3302050",
+                                                "name":  "Kebasen"
+                                            },
+                                            {
+                                                "code":  "3302060",
+                                                "name":  "Kemranjen"
+                                            },
+                                            {
+                                                "code":  "3302070",
+                                                "name":  "Sumpiuh"
+                                            },
+                                            {
+                                                "code":  "3302080",
+                                                "name":  "Tambak"
+                                            },
+                                            {
+                                                "code":  "3302090",
+                                                "name":  "Somagede"
+                                            },
+                                            {
+                                                "code":  "3302100",
+                                                "name":  "Kalibagor"
+                                            },
+                                            {
+                                                "code":  "3302110",
+                                                "name":  "Banyumas"
+                                            },
+                                            {
+                                                "code":  "3302120",
+                                                "name":  "Patikraja"
+                                            },
+                                            {
+                                                "code":  "3302130",
+                                                "name":  "Purwojati"
+                                            },
+                                            {
+                                                "code":  "3302140",
+                                                "name":  "Ajibarang"
+                                            },
+                                            {
+                                                "code":  "3302150",
+                                                "name":  "Gumelar"
+                                            },
+                                            {
+                                                "code":  "3302160",
+                                                "name":  "Pekuncen"
+                                            },
+                                            {
+                                                "code":  "3302170",
+                                                "name":  "Cilongok"
+                                            },
+                                            {
+                                                "code":  "3302180",
+                                                "name":  "Karanglewas"
+                                            },
+                                            {
+                                                "code":  "3302190",
+                                                "name":  "Sokaraja"
+                                            },
+                                            {
+                                                "code":  "3302200",
+                                                "name":  "Kembaran"
+                                            },
+                                            {
+                                                "code":  "3302210",
+                                                "name":  "Sumbang"
+                                            },
+                                            {
+                                                "code":  "3302220",
+                                                "name":  "Baturraden"
+                                            },
+                                            {
+                                                "code":  "3302230",
+                                                "name":  "Kedungbanteng"
+                                            },
+                                            {
+                                                "code":  "3302240",
+                                                "name":  "Purwokerto Selatan"
+                                            },
+                                            {
+                                                "code":  "3302250",
+                                                "name":  "Purwokerto Barat"
+                                            },
+                                            {
+                                                "code":  "3302260",
+                                                "name":  "Purwokerto Timur"
+                                            },
+                                            {
+                                                "code":  "3302270",
+                                                "name":  "Purwokerto Utara"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3303",
+                          "name":  "Kabupaten Purbalingga",
+                          "districts":  [
+                                            {
+                                                "code":  "3303010",
+                                                "name":  "Kemangkon"
+                                            },
+                                            {
+                                                "code":  "3303020",
+                                                "name":  "Bukateja"
+                                            },
+                                            {
+                                                "code":  "3303030",
+                                                "name":  "Kejobong"
+                                            },
+                                            {
+                                                "code":  "3303040",
+                                                "name":  "Kaligondang"
+                                            },
+                                            {
+                                                "code":  "3303050",
+                                                "name":  "Purbalingga"
+                                            },
+                                            {
+                                                "code":  "3303060",
+                                                "name":  "Kalimanah"
+                                            },
+                                            {
+                                                "code":  "3303070",
+                                                "name":  "Kutasari"
+                                            },
+                                            {
+                                                "code":  "3303080",
+                                                "name":  "Mrebet"
+                                            },
+                                            {
+                                                "code":  "3303090",
+                                                "name":  "Bobotsari"
+                                            },
+                                            {
+                                                "code":  "3303100",
+                                                "name":  "Karangreja"
+                                            },
+                                            {
+                                                "code":  "3303110",
+                                                "name":  "Karanganyar"
+                                            },
+                                            {
+                                                "code":  "3303120",
+                                                "name":  "Karangmoncol"
+                                            },
+                                            {
+                                                "code":  "3303130",
+                                                "name":  "Rembang"
+                                            },
+                                            {
+                                                "code":  "3303140",
+                                                "name":  "Bojongsari"
+                                            },
+                                            {
+                                                "code":  "3303150",
+                                                "name":  "Padamara"
+                                            },
+                                            {
+                                                "code":  "3303160",
+                                                "name":  "Pengadegan"
+                                            },
+                                            {
+                                                "code":  "3303170",
+                                                "name":  "Karangjambu"
+                                            },
+                                            {
+                                                "code":  "3303180",
+                                                "name":  "Kertanegara"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3304",
+                          "name":  "Kabupaten Banjarnegara",
+                          "districts":  [
+                                            {
+                                                "code":  "3304010",
+                                                "name":  "Susukan"
+                                            },
+                                            {
+                                                "code":  "3304020",
+                                                "name":  "Purworeja Klampok"
+                                            },
+                                            {
+                                                "code":  "3304030",
+                                                "name":  "Mandiraja"
+                                            },
+                                            {
+                                                "code":  "3304040",
+                                                "name":  "Purwanegara"
+                                            },
+                                            {
+                                                "code":  "3304050",
+                                                "name":  "Bawang"
+                                            },
+                                            {
+                                                "code":  "3304060",
+                                                "name":  "Banjarnegara"
+                                            },
+                                            {
+                                                "code":  "3304070",
+                                                "name":  "Sigaluh"
+                                            },
+                                            {
+                                                "code":  "3304080",
+                                                "name":  "Madukara"
+                                            },
+                                            {
+                                                "code":  "3304090",
+                                                "name":  "Banjarmangu"
+                                            },
+                                            {
+                                                "code":  "3304100",
+                                                "name":  "Wanadadi"
+                                            },
+                                            {
+                                                "code":  "3304110",
+                                                "name":  "Rakit"
+                                            },
+                                            {
+                                                "code":  "3304120",
+                                                "name":  "Punggelan"
+                                            },
+                                            {
+                                                "code":  "3304130",
+                                                "name":  "Karangkobar"
+                                            },
+                                            {
+                                                "code":  "3304140",
+                                                "name":  "Pagentan"
+                                            },
+                                            {
+                                                "code":  "3304150",
+                                                "name":  "Pejawaran"
+                                            },
+                                            {
+                                                "code":  "3304160",
+                                                "name":  "Batur"
+                                            },
+                                            {
+                                                "code":  "3304170",
+                                                "name":  "Wanayasa"
+                                            },
+                                            {
+                                                "code":  "3304180",
+                                                "name":  "Kalibening"
+                                            },
+                                            {
+                                                "code":  "3304190",
+                                                "name":  "Pandanarum"
+                                            },
+                                            {
+                                                "code":  "3304200",
+                                                "name":  "Pagedongan"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3305",
+                          "name":  "Kabupaten Kebumen",
+                          "districts":  [
+                                            {
+                                                "code":  "3305010",
+                                                "name":  "Ayah"
+                                            },
+                                            {
+                                                "code":  "3305020",
+                                                "name":  "Buayan"
+                                            },
+                                            {
+                                                "code":  "3305030",
+                                                "name":  "Puring"
+                                            },
+                                            {
+                                                "code":  "3305040",
+                                                "name":  "Petanahan"
+                                            },
+                                            {
+                                                "code":  "3305050",
+                                                "name":  "Klirong"
+                                            },
+                                            {
+                                                "code":  "3305060",
+                                                "name":  "Buluspesantren"
+                                            },
+                                            {
+                                                "code":  "3305070",
+                                                "name":  "Ambal"
+                                            },
+                                            {
+                                                "code":  "3305080",
+                                                "name":  "Mirit"
+                                            },
+                                            {
+                                                "code":  "3305090",
+                                                "name":  "Prembun"
+                                            },
+                                            {
+                                                "code":  "3305100",
+                                                "name":  "Kutowinangun"
+                                            },
+                                            {
+                                                "code":  "3305110",
+                                                "name":  "Alian"
+                                            },
+                                            {
+                                                "code":  "3305120",
+                                                "name":  "Kebumen"
+                                            },
+                                            {
+                                                "code":  "3305130",
+                                                "name":  "Pejagoan"
+                                            },
+                                            {
+                                                "code":  "3305140",
+                                                "name":  "Sruweng"
+                                            },
+                                            {
+                                                "code":  "3305150",
+                                                "name":  "Adimulyo"
+                                            },
+                                            {
+                                                "code":  "3305160",
+                                                "name":  "Kuwarasan"
+                                            },
+                                            {
+                                                "code":  "3305170",
+                                                "name":  "Rowokele"
+                                            },
+                                            {
+                                                "code":  "3305180",
+                                                "name":  "Sempor"
+                                            },
+                                            {
+                                                "code":  "3305190",
+                                                "name":  "Gombong"
+                                            },
+                                            {
+                                                "code":  "3305200",
+                                                "name":  "Karanganyar"
+                                            },
+                                            {
+                                                "code":  "3305210",
+                                                "name":  "Karanggayam"
+                                            },
+                                            {
+                                                "code":  "3305220",
+                                                "name":  "Sadang"
+                                            },
+                                            {
+                                                "code":  "3305230",
+                                                "name":  "Bonorowo"
+                                            },
+                                            {
+                                                "code":  "3305240",
+                                                "name":  "Padureso"
+                                            },
+                                            {
+                                                "code":  "3305250",
+                                                "name":  "Poncowarno"
+                                            },
+                                            {
+                                                "code":  "3305260",
+                                                "name":  "Karangsambung"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3306",
+                          "name":  "Kabupaten Purworejo",
+                          "districts":  [
+                                            {
+                                                "code":  "3306010",
+                                                "name":  "Grabag"
+                                            },
+                                            {
+                                                "code":  "3306020",
+                                                "name":  "Ngombol"
+                                            },
+                                            {
+                                                "code":  "3306030",
+                                                "name":  "Purwodadi"
+                                            },
+                                            {
+                                                "code":  "3306040",
+                                                "name":  "Bagelen"
+                                            },
+                                            {
+                                                "code":  "3306050",
+                                                "name":  "Kaligesing"
+                                            },
+                                            {
+                                                "code":  "3306060",
+                                                "name":  "Purworejo"
+                                            },
+                                            {
+                                                "code":  "3306070",
+                                                "name":  "Banyuurip"
+                                            },
+                                            {
+                                                "code":  "3306080",
+                                                "name":  "Bayan"
+                                            },
+                                            {
+                                                "code":  "3306090",
+                                                "name":  "Kutoarjo"
+                                            },
+                                            {
+                                                "code":  "3306100",
+                                                "name":  "Butuh"
+                                            },
+                                            {
+                                                "code":  "3306110",
+                                                "name":  "Pituruh"
+                                            },
+                                            {
+                                                "code":  "3306120",
+                                                "name":  "Kemiri"
+                                            },
+                                            {
+                                                "code":  "3306130",
+                                                "name":  "Bruno"
+                                            },
+                                            {
+                                                "code":  "3306140",
+                                                "name":  "Gebang"
+                                            },
+                                            {
+                                                "code":  "3306150",
+                                                "name":  "Loano"
+                                            },
+                                            {
+                                                "code":  "3306160",
+                                                "name":  "Bener"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3307",
+                          "name":  "Kabupaten Wonosobo",
+                          "districts":  [
+                                            {
+                                                "code":  "3307010",
+                                                "name":  "Wadaslintang"
+                                            },
+                                            {
+                                                "code":  "3307020",
+                                                "name":  "Kepil"
+                                            },
+                                            {
+                                                "code":  "3307030",
+                                                "name":  "Sapuran"
+                                            },
+                                            {
+                                                "code":  "3307040",
+                                                "name":  "Kaliwiro"
+                                            },
+                                            {
+                                                "code":  "3307050",
+                                                "name":  "Leksono"
+                                            },
+                                            {
+                                                "code":  "3307060",
+                                                "name":  "Selomerto"
+                                            },
+                                            {
+                                                "code":  "3307070",
+                                                "name":  "Kalikajar"
+                                            },
+                                            {
+                                                "code":  "3307080",
+                                                "name":  "Kertek"
+                                            },
+                                            {
+                                                "code":  "3307090",
+                                                "name":  "Wonosobo"
+                                            },
+                                            {
+                                                "code":  "3307100",
+                                                "name":  "Watumalang"
+                                            },
+                                            {
+                                                "code":  "3307110",
+                                                "name":  "Mojotengah"
+                                            },
+                                            {
+                                                "code":  "3307120",
+                                                "name":  "Garung"
+                                            },
+                                            {
+                                                "code":  "3307130",
+                                                "name":  "Kejajar"
+                                            },
+                                            {
+                                                "code":  "3307140",
+                                                "name":  "Sukoharjo"
+                                            },
+                                            {
+                                                "code":  "3307150",
+                                                "name":  "Kalibawang"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3308",
+                          "name":  "Kabupaten Magelang",
+                          "districts":  [
+                                            {
+                                                "code":  "3308010",
+                                                "name":  "Salaman"
+                                            },
+                                            {
+                                                "code":  "3308020",
+                                                "name":  "Borobudur"
+                                            },
+                                            {
+                                                "code":  "3308030",
+                                                "name":  "Ngluwar"
+                                            },
+                                            {
+                                                "code":  "3308040",
+                                                "name":  "Salam"
+                                            },
+                                            {
+                                                "code":  "3308050",
+                                                "name":  "Srumbung"
+                                            },
+                                            {
+                                                "code":  "3308060",
+                                                "name":  "Dukun"
+                                            },
+                                            {
+                                                "code":  "3308070",
+                                                "name":  "Sawangan"
+                                            },
+                                            {
+                                                "code":  "3308080",
+                                                "name":  "Muntilan"
+                                            },
+                                            {
+                                                "code":  "3308090",
+                                                "name":  "Mungkid"
+                                            },
+                                            {
+                                                "code":  "3308100",
+                                                "name":  "Mertoyudan"
+                                            },
+                                            {
+                                                "code":  "3308110",
+                                                "name":  "Tempuran"
+                                            },
+                                            {
+                                                "code":  "3308120",
+                                                "name":  "Kajoran"
+                                            },
+                                            {
+                                                "code":  "3308130",
+                                                "name":  "Kaliangkrik"
+                                            },
+                                            {
+                                                "code":  "3308140",
+                                                "name":  "Bandongan"
+                                            },
+                                            {
+                                                "code":  "3308150",
+                                                "name":  "Candimulyo"
+                                            },
+                                            {
+                                                "code":  "3308160",
+                                                "name":  "Pakis"
+                                            },
+                                            {
+                                                "code":  "3308170",
+                                                "name":  "Ngablak"
+                                            },
+                                            {
+                                                "code":  "3308180",
+                                                "name":  "Grabag"
+                                            },
+                                            {
+                                                "code":  "3308190",
+                                                "name":  "Tegalrejo"
+                                            },
+                                            {
+                                                "code":  "3308200",
+                                                "name":  "Secang"
+                                            },
+                                            {
+                                                "code":  "3308210",
+                                                "name":  "Windusari"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3309",
+                          "name":  "Kabupaten Boyolali",
+                          "districts":  [
+                                            {
+                                                "code":  "3309010",
+                                                "name":  "Selo"
+                                            },
+                                            {
+                                                "code":  "3309020",
+                                                "name":  "Ampel"
+                                            },
+                                            {
+                                                "code":  "3309030",
+                                                "name":  "Cepogo"
+                                            },
+                                            {
+                                                "code":  "3309040",
+                                                "name":  "Musuk"
+                                            },
+                                            {
+                                                "code":  "3309050",
+                                                "name":  "Boyolali"
+                                            },
+                                            {
+                                                "code":  "3309060",
+                                                "name":  "Mojosongo"
+                                            },
+                                            {
+                                                "code":  "3309070",
+                                                "name":  "Teras"
+                                            },
+                                            {
+                                                "code":  "3309080",
+                                                "name":  "Sawit"
+                                            },
+                                            {
+                                                "code":  "3309090",
+                                                "name":  "Banyudono"
+                                            },
+                                            {
+                                                "code":  "3309100",
+                                                "name":  "Sambi"
+                                            },
+                                            {
+                                                "code":  "3309110",
+                                                "name":  "Ngemplak"
+                                            },
+                                            {
+                                                "code":  "3309120",
+                                                "name":  "Nogosari"
+                                            },
+                                            {
+                                                "code":  "3309130",
+                                                "name":  "Simo"
+                                            },
+                                            {
+                                                "code":  "3309140",
+                                                "name":  "Karanggede"
+                                            },
+                                            {
+                                                "code":  "3309150",
+                                                "name":  "Klego"
+                                            },
+                                            {
+                                                "code":  "3309160",
+                                                "name":  "Andong"
+                                            },
+                                            {
+                                                "code":  "3309170",
+                                                "name":  "Kemusu"
+                                            },
+                                            {
+                                                "code":  "3309180",
+                                                "name":  "Wonosegoro"
+                                            },
+                                            {
+                                                "code":  "3309190",
+                                                "name":  "Juwangi"
+                                            },
+                                            {
+                                                "code":  "3309200",
+                                                "name":  "Gladagsari"
+                                            },
+                                            {
+                                                "code":  "3309210",
+                                                "name":  "Tamansari"
+                                            },
+                                            {
+                                                "code":  "3309220",
+                                                "name":  "Wonosamodro"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3310",
+                          "name":  "Kabupaten Klaten",
+                          "districts":  [
+                                            {
+                                                "code":  "3310010",
+                                                "name":  "Prambanan"
+                                            },
+                                            {
+                                                "code":  "3310020",
+                                                "name":  "Gantiwarno"
+                                            },
+                                            {
+                                                "code":  "3310030",
+                                                "name":  "Wedi"
+                                            },
+                                            {
+                                                "code":  "3310040",
+                                                "name":  "Bayat"
+                                            },
+                                            {
+                                                "code":  "3310050",
+                                                "name":  "Cawas"
+                                            },
+                                            {
+                                                "code":  "3310060",
+                                                "name":  "Trucuk"
+                                            },
+                                            {
+                                                "code":  "3310070",
+                                                "name":  "Kebonarum"
+                                            },
+                                            {
+                                                "code":  "3310080",
+                                                "name":  "Jogonalan"
+                                            },
+                                            {
+                                                "code":  "3310090",
+                                                "name":  "Manisrenggo"
+                                            },
+                                            {
+                                                "code":  "3310100",
+                                                "name":  "Karangnongko"
+                                            },
+                                            {
+                                                "code":  "3310110",
+                                                "name":  "Ceper"
+                                            },
+                                            {
+                                                "code":  "3310120",
+                                                "name":  "Pedan"
+                                            },
+                                            {
+                                                "code":  "3310130",
+                                                "name":  "Karangdowo"
+                                            },
+                                            {
+                                                "code":  "3310140",
+                                                "name":  "Juwiring"
+                                            },
+                                            {
+                                                "code":  "3310150",
+                                                "name":  "Wonosari"
+                                            },
+                                            {
+                                                "code":  "3310160",
+                                                "name":  "Delanggu"
+                                            },
+                                            {
+                                                "code":  "3310170",
+                                                "name":  "Polanharjo"
+                                            },
+                                            {
+                                                "code":  "3310180",
+                                                "name":  "Karanganom"
+                                            },
+                                            {
+                                                "code":  "3310190",
+                                                "name":  "Tulung"
+                                            },
+                                            {
+                                                "code":  "3310200",
+                                                "name":  "Jatinom"
+                                            },
+                                            {
+                                                "code":  "3310210",
+                                                "name":  "Kemalang"
+                                            },
+                                            {
+                                                "code":  "3310220",
+                                                "name":  "Ngawen"
+                                            },
+                                            {
+                                                "code":  "3310230",
+                                                "name":  "Kalikotes"
+                                            },
+                                            {
+                                                "code":  "3310240",
+                                                "name":  "Klaten Utara"
+                                            },
+                                            {
+                                                "code":  "3310250",
+                                                "name":  "Klaten Tengah"
+                                            },
+                                            {
+                                                "code":  "3310260",
+                                                "name":  "Klaten Selatan"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3311",
+                          "name":  "Kabupaten Sukoharjo",
+                          "districts":  [
+                                            {
+                                                "code":  "3311010",
+                                                "name":  "Weru"
+                                            },
+                                            {
+                                                "code":  "3311020",
+                                                "name":  "Bulu"
+                                            },
+                                            {
+                                                "code":  "3311030",
+                                                "name":  "Tawangsari"
+                                            },
+                                            {
+                                                "code":  "3311040",
+                                                "name":  "Sukoharjo"
+                                            },
+                                            {
+                                                "code":  "3311050",
+                                                "name":  "Nguter"
+                                            },
+                                            {
+                                                "code":  "3311060",
+                                                "name":  "Bendosari"
+                                            },
+                                            {
+                                                "code":  "3311070",
+                                                "name":  "Polokarto"
+                                            },
+                                            {
+                                                "code":  "3311080",
+                                                "name":  "Mojolaban"
+                                            },
+                                            {
+                                                "code":  "3311090",
+                                                "name":  "Grogol"
+                                            },
+                                            {
+                                                "code":  "3311100",
+                                                "name":  "Baki"
+                                            },
+                                            {
+                                                "code":  "3311110",
+                                                "name":  "Gatak"
+                                            },
+                                            {
+                                                "code":  "3311120",
+                                                "name":  "Kartasura"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3312",
+                          "name":  "Kabupaten Wonogiri",
+                          "districts":  [
+                                            {
+                                                "code":  "3312010",
+                                                "name":  "Pracimantoro"
+                                            },
+                                            {
+                                                "code":  "3312020",
+                                                "name":  "Giritontro"
+                                            },
+                                            {
+                                                "code":  "3312030",
+                                                "name":  "Giriwoyo"
+                                            },
+                                            {
+                                                "code":  "3312040",
+                                                "name":  "Batuwarno"
+                                            },
+                                            {
+                                                "code":  "3312050",
+                                                "name":  "Tirtomoyo"
+                                            },
+                                            {
+                                                "code":  "3312060",
+                                                "name":  "Nguntoronadi"
+                                            },
+                                            {
+                                                "code":  "3312070",
+                                                "name":  "Baturetno"
+                                            },
+                                            {
+                                                "code":  "3312080",
+                                                "name":  "Eromoko"
+                                            },
+                                            {
+                                                "code":  "3312090",
+                                                "name":  "Wuryantoro"
+                                            },
+                                            {
+                                                "code":  "3312100",
+                                                "name":  "Manyaran"
+                                            },
+                                            {
+                                                "code":  "3312110",
+                                                "name":  "Selogiri"
+                                            },
+                                            {
+                                                "code":  "3312120",
+                                                "name":  "Wonogiri"
+                                            },
+                                            {
+                                                "code":  "3312130",
+                                                "name":  "Ngadirojo"
+                                            },
+                                            {
+                                                "code":  "3312140",
+                                                "name":  "Sidoharjo"
+                                            },
+                                            {
+                                                "code":  "3312150",
+                                                "name":  "Jatiroto"
+                                            },
+                                            {
+                                                "code":  "3312160",
+                                                "name":  "Kismantoro"
+                                            },
+                                            {
+                                                "code":  "3312170",
+                                                "name":  "Purwantoro"
+                                            },
+                                            {
+                                                "code":  "3312180",
+                                                "name":  "Bulukerto"
+                                            },
+                                            {
+                                                "code":  "3312190",
+                                                "name":  "Slogohimo"
+                                            },
+                                            {
+                                                "code":  "3312200",
+                                                "name":  "Jatisrono"
+                                            },
+                                            {
+                                                "code":  "3312210",
+                                                "name":  "Jatipurno"
+                                            },
+                                            {
+                                                "code":  "3312220",
+                                                "name":  "Girimarto"
+                                            },
+                                            {
+                                                "code":  "3312230",
+                                                "name":  "Karangtengah"
+                                            },
+                                            {
+                                                "code":  "3312240",
+                                                "name":  "Paranggupito"
+                                            },
+                                            {
+                                                "code":  "3312250",
+                                                "name":  "Puhpelem"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3313",
+                          "name":  "Kabupaten Karanganyar",
+                          "districts":  [
+                                            {
+                                                "code":  "3313010",
+                                                "name":  "Jatipuro"
+                                            },
+                                            {
+                                                "code":  "3313020",
+                                                "name":  "Jatiyoso"
+                                            },
+                                            {
+                                                "code":  "3313030",
+                                                "name":  "Jumapolo"
+                                            },
+                                            {
+                                                "code":  "3313040",
+                                                "name":  "Jumantono"
+                                            },
+                                            {
+                                                "code":  "3313050",
+                                                "name":  "Matesih"
+                                            },
+                                            {
+                                                "code":  "3313060",
+                                                "name":  "Tawangmangu"
+                                            },
+                                            {
+                                                "code":  "3313070",
+                                                "name":  "Ngargoyoso"
+                                            },
+                                            {
+                                                "code":  "3313080",
+                                                "name":  "Karangpandan"
+                                            },
+                                            {
+                                                "code":  "3313090",
+                                                "name":  "Karanganyar"
+                                            },
+                                            {
+                                                "code":  "3313100",
+                                                "name":  "Tasikmadu"
+                                            },
+                                            {
+                                                "code":  "3313110",
+                                                "name":  "Jaten"
+                                            },
+                                            {
+                                                "code":  "3313120",
+                                                "name":  "Colomadu"
+                                            },
+                                            {
+                                                "code":  "3313130",
+                                                "name":  "Gondangrejo"
+                                            },
+                                            {
+                                                "code":  "3313140",
+                                                "name":  "Kebakkramat"
+                                            },
+                                            {
+                                                "code":  "3313150",
+                                                "name":  "Mojogedang"
+                                            },
+                                            {
+                                                "code":  "3313160",
+                                                "name":  "Kerjo"
+                                            },
+                                            {
+                                                "code":  "3313170",
+                                                "name":  "Jenawi"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3314",
+                          "name":  "Kabupaten Sragen",
+                          "districts":  [
+                                            {
+                                                "code":  "3314010",
+                                                "name":  "Kalijambe"
+                                            },
+                                            {
+                                                "code":  "3314020",
+                                                "name":  "Plupuh"
+                                            },
+                                            {
+                                                "code":  "3314030",
+                                                "name":  "Masaran"
+                                            },
+                                            {
+                                                "code":  "3314040",
+                                                "name":  "Kedawung"
+                                            },
+                                            {
+                                                "code":  "3314050",
+                                                "name":  "Sambirejo"
+                                            },
+                                            {
+                                                "code":  "3314060",
+                                                "name":  "Gondang"
+                                            },
+                                            {
+                                                "code":  "3314070",
+                                                "name":  "Sambungmacan"
+                                            },
+                                            {
+                                                "code":  "3314080",
+                                                "name":  "Ngrampal"
+                                            },
+                                            {
+                                                "code":  "3314090",
+                                                "name":  "Karangmalang"
+                                            },
+                                            {
+                                                "code":  "3314100",
+                                                "name":  "Sragen"
+                                            },
+                                            {
+                                                "code":  "3314110",
+                                                "name":  "Sidoharjo"
+                                            },
+                                            {
+                                                "code":  "3314120",
+                                                "name":  "Tanon"
+                                            },
+                                            {
+                                                "code":  "3314130",
+                                                "name":  "Gemolong"
+                                            },
+                                            {
+                                                "code":  "3314140",
+                                                "name":  "Miri"
+                                            },
+                                            {
+                                                "code":  "3314150",
+                                                "name":  "Sumberlawang"
+                                            },
+                                            {
+                                                "code":  "3314160",
+                                                "name":  "Mondokan"
+                                            },
+                                            {
+                                                "code":  "3314170",
+                                                "name":  "Sukodono"
+                                            },
+                                            {
+                                                "code":  "3314180",
+                                                "name":  "Gesi"
+                                            },
+                                            {
+                                                "code":  "3314190",
+                                                "name":  "Tangen"
+                                            },
+                                            {
+                                                "code":  "3314200",
+                                                "name":  "Jenar"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3315",
+                          "name":  "Kabupaten Grobogan",
+                          "districts":  [
+                                            {
+                                                "code":  "3315010",
+                                                "name":  "Kedungjati"
+                                            },
+                                            {
+                                                "code":  "3315020",
+                                                "name":  "Karangrayung"
+                                            },
+                                            {
+                                                "code":  "3315030",
+                                                "name":  "Penawangan"
+                                            },
+                                            {
+                                                "code":  "3315040",
+                                                "name":  "Toroh"
+                                            },
+                                            {
+                                                "code":  "3315050",
+                                                "name":  "Geyer"
+                                            },
+                                            {
+                                                "code":  "3315060",
+                                                "name":  "Pulokulon"
+                                            },
+                                            {
+                                                "code":  "3315070",
+                                                "name":  "Kradenan"
+                                            },
+                                            {
+                                                "code":  "3315080",
+                                                "name":  "Gabus"
+                                            },
+                                            {
+                                                "code":  "3315090",
+                                                "name":  "Ngaringan"
+                                            },
+                                            {
+                                                "code":  "3315100",
+                                                "name":  "Wirosari"
+                                            },
+                                            {
+                                                "code":  "3315110",
+                                                "name":  "Tawangharjo"
+                                            },
+                                            {
+                                                "code":  "3315120",
+                                                "name":  "Grobogan"
+                                            },
+                                            {
+                                                "code":  "3315130",
+                                                "name":  "Purwodadi"
+                                            },
+                                            {
+                                                "code":  "3315140",
+                                                "name":  "Brati"
+                                            },
+                                            {
+                                                "code":  "3315150",
+                                                "name":  "Klambu"
+                                            },
+                                            {
+                                                "code":  "3315160",
+                                                "name":  "Godong"
+                                            },
+                                            {
+                                                "code":  "3315170",
+                                                "name":  "Gubug"
+                                            },
+                                            {
+                                                "code":  "3315180",
+                                                "name":  "Tegowanu"
+                                            },
+                                            {
+                                                "code":  "3315190",
+                                                "name":  "Tanggungharjo"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3316",
+                          "name":  "Kabupaten Blora",
+                          "districts":  [
+                                            {
+                                                "code":  "3316010",
+                                                "name":  "Jati"
+                                            },
+                                            {
+                                                "code":  "3316020",
+                                                "name":  "Randublatung"
+                                            },
+                                            {
+                                                "code":  "3316030",
+                                                "name":  "Kradenan"
+                                            },
+                                            {
+                                                "code":  "3316040",
+                                                "name":  "Kedungtuban"
+                                            },
+                                            {
+                                                "code":  "3316050",
+                                                "name":  "Cepu"
+                                            },
+                                            {
+                                                "code":  "3316060",
+                                                "name":  "Sambong"
+                                            },
+                                            {
+                                                "code":  "3316070",
+                                                "name":  "Jiken"
+                                            },
+                                            {
+                                                "code":  "3316080",
+                                                "name":  "Jepon"
+                                            },
+                                            {
+                                                "code":  "3316090",
+                                                "name":  "Blora"
+                                            },
+                                            {
+                                                "code":  "3316100",
+                                                "name":  "Tunjungan"
+                                            },
+                                            {
+                                                "code":  "3316110",
+                                                "name":  "Banjarejo"
+                                            },
+                                            {
+                                                "code":  "3316120",
+                                                "name":  "Ngawen"
+                                            },
+                                            {
+                                                "code":  "3316130",
+                                                "name":  "Kunduran"
+                                            },
+                                            {
+                                                "code":  "3316140",
+                                                "name":  "Todanan"
+                                            },
+                                            {
+                                                "code":  "3316150",
+                                                "name":  "Bogorejo"
+                                            },
+                                            {
+                                                "code":  "3316160",
+                                                "name":  "Japah"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3317",
+                          "name":  "Kabupaten Rembang",
+                          "districts":  [
+                                            {
+                                                "code":  "3317010",
+                                                "name":  "Sumber"
+                                            },
+                                            {
+                                                "code":  "3317020",
+                                                "name":  "Bulu"
+                                            },
+                                            {
+                                                "code":  "3317030",
+                                                "name":  "Gunem"
+                                            },
+                                            {
+                                                "code":  "3317040",
+                                                "name":  "Sale"
+                                            },
+                                            {
+                                                "code":  "3317050",
+                                                "name":  "Sarang"
+                                            },
+                                            {
+                                                "code":  "3317060",
+                                                "name":  "Sedan"
+                                            },
+                                            {
+                                                "code":  "3317070",
+                                                "name":  "Pamotan"
+                                            },
+                                            {
+                                                "code":  "3317080",
+                                                "name":  "Sulang"
+                                            },
+                                            {
+                                                "code":  "3317090",
+                                                "name":  "Kaliori"
+                                            },
+                                            {
+                                                "code":  "3317100",
+                                                "name":  "Rembang"
+                                            },
+                                            {
+                                                "code":  "3317110",
+                                                "name":  "Pancur"
+                                            },
+                                            {
+                                                "code":  "3317120",
+                                                "name":  "Kragan"
+                                            },
+                                            {
+                                                "code":  "3317130",
+                                                "name":  "Sluke"
+                                            },
+                                            {
+                                                "code":  "3317140",
+                                                "name":  "Lasem"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3318",
+                          "name":  "Kabupaten Pati",
+                          "districts":  [
+                                            {
+                                                "code":  "3318010",
+                                                "name":  "Sukolilo"
+                                            },
+                                            {
+                                                "code":  "3318020",
+                                                "name":  "Kayen"
+                                            },
+                                            {
+                                                "code":  "3318030",
+                                                "name":  "Tambakromo"
+                                            },
+                                            {
+                                                "code":  "3318040",
+                                                "name":  "Winong"
+                                            },
+                                            {
+                                                "code":  "3318050",
+                                                "name":  "Pucakwangi"
+                                            },
+                                            {
+                                                "code":  "3318060",
+                                                "name":  "Jaken"
+                                            },
+                                            {
+                                                "code":  "3318070",
+                                                "name":  "Batangan"
+                                            },
+                                            {
+                                                "code":  "3318080",
+                                                "name":  "Juwana"
+                                            },
+                                            {
+                                                "code":  "3318090",
+                                                "name":  "Jakenan"
+                                            },
+                                            {
+                                                "code":  "3318100",
+                                                "name":  "Pati"
+                                            },
+                                            {
+                                                "code":  "3318110",
+                                                "name":  "Gabus"
+                                            },
+                                            {
+                                                "code":  "3318120",
+                                                "name":  "Margorejo"
+                                            },
+                                            {
+                                                "code":  "3318130",
+                                                "name":  "Gembong"
+                                            },
+                                            {
+                                                "code":  "3318140",
+                                                "name":  "Tlogowungu"
+                                            },
+                                            {
+                                                "code":  "3318150",
+                                                "name":  "Wedarijaksa"
+                                            },
+                                            {
+                                                "code":  "3318160",
+                                                "name":  "Margoyoso"
+                                            },
+                                            {
+                                                "code":  "3318170",
+                                                "name":  "Gunungwungkal"
+                                            },
+                                            {
+                                                "code":  "3318180",
+                                                "name":  "Cluwak"
+                                            },
+                                            {
+                                                "code":  "3318190",
+                                                "name":  "Tayu"
+                                            },
+                                            {
+                                                "code":  "3318200",
+                                                "name":  "Dukuhseti"
+                                            },
+                                            {
+                                                "code":  "3318210",
+                                                "name":  "Trangkil"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3319",
+                          "name":  "Kabupaten Kudus",
+                          "districts":  [
+                                            {
+                                                "code":  "3319010",
+                                                "name":  "Kaliwungu"
+                                            },
+                                            {
+                                                "code":  "3319020",
+                                                "name":  "Kota Kudus"
+                                            },
+                                            {
+                                                "code":  "3319030",
+                                                "name":  "Jati"
+                                            },
+                                            {
+                                                "code":  "3319040",
+                                                "name":  "Undaan"
+                                            },
+                                            {
+                                                "code":  "3319050",
+                                                "name":  "Mejobo"
+                                            },
+                                            {
+                                                "code":  "3319060",
+                                                "name":  "Jekulo"
+                                            },
+                                            {
+                                                "code":  "3319070",
+                                                "name":  "Bae"
+                                            },
+                                            {
+                                                "code":  "3319080",
+                                                "name":  "Gebog"
+                                            },
+                                            {
+                                                "code":  "3319090",
+                                                "name":  "Dawe"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3320",
+                          "name":  "Kabupaten Jepara",
+                          "districts":  [
+                                            {
+                                                "code":  "3320010",
+                                                "name":  "Kedung"
+                                            },
+                                            {
+                                                "code":  "3320020",
+                                                "name":  "Pecangaan"
+                                            },
+                                            {
+                                                "code":  "3320030",
+                                                "name":  "Welahan"
+                                            },
+                                            {
+                                                "code":  "3320040",
+                                                "name":  "Mayong"
+                                            },
+                                            {
+                                                "code":  "3320050",
+                                                "name":  "Batealit"
+                                            },
+                                            {
+                                                "code":  "3320060",
+                                                "name":  "Jepara"
+                                            },
+                                            {
+                                                "code":  "3320070",
+                                                "name":  "Mlonggo"
+                                            },
+                                            {
+                                                "code":  "3320080",
+                                                "name":  "Bangsri"
+                                            },
+                                            {
+                                                "code":  "3320090",
+                                                "name":  "Keling"
+                                            },
+                                            {
+                                                "code":  "3320100",
+                                                "name":  "Karimunjawa"
+                                            },
+                                            {
+                                                "code":  "3320110",
+                                                "name":  "Tahunan"
+                                            },
+                                            {
+                                                "code":  "3320120",
+                                                "name":  "Nalumsari"
+                                            },
+                                            {
+                                                "code":  "3320130",
+                                                "name":  "Kalinyamatan"
+                                            },
+                                            {
+                                                "code":  "3320140",
+                                                "name":  "Kembang"
+                                            },
+                                            {
+                                                "code":  "3320150",
+                                                "name":  "Pakis Aji"
+                                            },
+                                            {
+                                                "code":  "3320160",
+                                                "name":  "Donorojo"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3321",
+                          "name":  "Kabupaten Demak",
+                          "districts":  [
+                                            {
+                                                "code":  "3321010",
+                                                "name":  "Mranggen"
+                                            },
+                                            {
+                                                "code":  "3321020",
+                                                "name":  "Karangawen"
+                                            },
+                                            {
+                                                "code":  "3321030",
+                                                "name":  "Guntur"
+                                            },
+                                            {
+                                                "code":  "3321040",
+                                                "name":  "Sayung"
+                                            },
+                                            {
+                                                "code":  "3321050",
+                                                "name":  "Karangtengah"
+                                            },
+                                            {
+                                                "code":  "3321060",
+                                                "name":  "Wonosalam"
+                                            },
+                                            {
+                                                "code":  "3321070",
+                                                "name":  "Dempet"
+                                            },
+                                            {
+                                                "code":  "3321080",
+                                                "name":  "Gajah"
+                                            },
+                                            {
+                                                "code":  "3321090",
+                                                "name":  "Karanganyar"
+                                            },
+                                            {
+                                                "code":  "3321100",
+                                                "name":  "Mijen"
+                                            },
+                                            {
+                                                "code":  "3321110",
+                                                "name":  "Demak"
+                                            },
+                                            {
+                                                "code":  "3321120",
+                                                "name":  "Bonang"
+                                            },
+                                            {
+                                                "code":  "3321130",
+                                                "name":  "Wedung"
+                                            },
+                                            {
+                                                "code":  "3321140",
+                                                "name":  "Kebonagung"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3322",
+                          "name":  "Kabupaten Semarang",
+                          "districts":  [
+                                            {
+                                                "code":  "3322010",
+                                                "name":  "Getasan"
+                                            },
+                                            {
+                                                "code":  "3322020",
+                                                "name":  "Tengaran"
+                                            },
+                                            {
+                                                "code":  "3322030",
+                                                "name":  "Susukan"
+                                            },
+                                            {
+                                                "code":  "3322040",
+                                                "name":  "Suruh"
+                                            },
+                                            {
+                                                "code":  "3322050",
+                                                "name":  "Pabelan"
+                                            },
+                                            {
+                                                "code":  "3322060",
+                                                "name":  "Tuntang"
+                                            },
+                                            {
+                                                "code":  "3322070",
+                                                "name":  "Banyubiru"
+                                            },
+                                            {
+                                                "code":  "3322080",
+                                                "name":  "Jambu"
+                                            },
+                                            {
+                                                "code":  "3322090",
+                                                "name":  "Sumowono"
+                                            },
+                                            {
+                                                "code":  "3322100",
+                                                "name":  "Ambarawa"
+                                            },
+                                            {
+                                                "code":  "3322110",
+                                                "name":  "Bawen"
+                                            },
+                                            {
+                                                "code":  "3322120",
+                                                "name":  "Bringin"
+                                            },
+                                            {
+                                                "code":  "3322130",
+                                                "name":  "Bergas"
+                                            },
+                                            {
+                                                "code":  "3322150",
+                                                "name":  "Pringapus"
+                                            },
+                                            {
+                                                "code":  "3322160",
+                                                "name":  "Bancak"
+                                            },
+                                            {
+                                                "code":  "3322170",
+                                                "name":  "Kaliwungu"
+                                            },
+                                            {
+                                                "code":  "3322180",
+                                                "name":  "Ungaran Barat"
+                                            },
+                                            {
+                                                "code":  "3322190",
+                                                "name":  "Ungaran Timur"
+                                            },
+                                            {
+                                                "code":  "3322200",
+                                                "name":  "Bandungan"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3323",
+                          "name":  "Kabupaten Temanggung",
+                          "districts":  [
+                                            {
+                                                "code":  "3323010",
+                                                "name":  "Bulu"
+                                            },
+                                            {
+                                                "code":  "3323020",
+                                                "name":  "Tembarak"
+                                            },
+                                            {
+                                                "code":  "3323030",
+                                                "name":  "Temanggung"
+                                            },
+                                            {
+                                                "code":  "3323040",
+                                                "name":  "Pringsurat"
+                                            },
+                                            {
+                                                "code":  "3323050",
+                                                "name":  "Kaloran"
+                                            },
+                                            {
+                                                "code":  "3323060",
+                                                "name":  "Kandangan"
+                                            },
+                                            {
+                                                "code":  "3323070",
+                                                "name":  "Kedu"
+                                            },
+                                            {
+                                                "code":  "3323080",
+                                                "name":  "Parakan"
+                                            },
+                                            {
+                                                "code":  "3323090",
+                                                "name":  "Ngadirejo"
+                                            },
+                                            {
+                                                "code":  "3323100",
+                                                "name":  "Jumo"
+                                            },
+                                            {
+                                                "code":  "3323110",
+                                                "name":  "Tretep"
+                                            },
+                                            {
+                                                "code":  "3323120",
+                                                "name":  "Candiroto"
+                                            },
+                                            {
+                                                "code":  "3323130",
+                                                "name":  "Kranggan"
+                                            },
+                                            {
+                                                "code":  "3323140",
+                                                "name":  "Tlogomulyo"
+                                            },
+                                            {
+                                                "code":  "3323150",
+                                                "name":  "Selopampang"
+                                            },
+                                            {
+                                                "code":  "3323160",
+                                                "name":  "Bansari"
+                                            },
+                                            {
+                                                "code":  "3323170",
+                                                "name":  "Kledung"
+                                            },
+                                            {
+                                                "code":  "3323180",
+                                                "name":  "Bejen"
+                                            },
+                                            {
+                                                "code":  "3323190",
+                                                "name":  "Wonoboyo"
+                                            },
+                                            {
+                                                "code":  "3323200",
+                                                "name":  "Gemawang"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3324",
+                          "name":  "Kabupaten Kendal",
+                          "districts":  [
+                                            {
+                                                "code":  "3324010",
+                                                "name":  "Plantungan"
+                                            },
+                                            {
+                                                "code":  "3324020",
+                                                "name":  "Pageruyung"
+                                            },
+                                            {
+                                                "code":  "3324030",
+                                                "name":  "Sukorejo"
+                                            },
+                                            {
+                                                "code":  "3324040",
+                                                "name":  "Patean"
+                                            },
+                                            {
+                                                "code":  "3324050",
+                                                "name":  "Singorojo"
+                                            },
+                                            {
+                                                "code":  "3324060",
+                                                "name":  "Limbangan"
+                                            },
+                                            {
+                                                "code":  "3324070",
+                                                "name":  "Boja"
+                                            },
+                                            {
+                                                "code":  "3324080",
+                                                "name":  "Kaliwungu"
+                                            },
+                                            {
+                                                "code":  "3324090",
+                                                "name":  "Brangsong"
+                                            },
+                                            {
+                                                "code":  "3324100",
+                                                "name":  "Pegandon"
+                                            },
+                                            {
+                                                "code":  "3324110",
+                                                "name":  "Gemuh"
+                                            },
+                                            {
+                                                "code":  "3324120",
+                                                "name":  "Weleri"
+                                            },
+                                            {
+                                                "code":  "3324130",
+                                                "name":  "Cepiring"
+                                            },
+                                            {
+                                                "code":  "3324140",
+                                                "name":  "Patebon"
+                                            },
+                                            {
+                                                "code":  "3324150",
+                                                "name":  "Kendal"
+                                            },
+                                            {
+                                                "code":  "3324160",
+                                                "name":  "Rowosari"
+                                            },
+                                            {
+                                                "code":  "3324170",
+                                                "name":  "Kangkung"
+                                            },
+                                            {
+                                                "code":  "3324180",
+                                                "name":  "Ringinarum"
+                                            },
+                                            {
+                                                "code":  "3324190",
+                                                "name":  "Ngampel"
+                                            },
+                                            {
+                                                "code":  "3324200",
+                                                "name":  "Kaliwungu Selatan"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3325",
+                          "name":  "Kabupaten Batang",
+                          "districts":  [
+                                            {
+                                                "code":  "3325010",
+                                                "name":  "Wonotunggal"
+                                            },
+                                            {
+                                                "code":  "3325020",
+                                                "name":  "Bandar"
+                                            },
+                                            {
+                                                "code":  "3325030",
+                                                "name":  "Blado"
+                                            },
+                                            {
+                                                "code":  "3325040",
+                                                "name":  "Reban"
+                                            },
+                                            {
+                                                "code":  "3325050",
+                                                "name":  "Bawang"
+                                            },
+                                            {
+                                                "code":  "3325060",
+                                                "name":  "Tersono"
+                                            },
+                                            {
+                                                "code":  "3325070",
+                                                "name":  "Gringsing"
+                                            },
+                                            {
+                                                "code":  "3325080",
+                                                "name":  "Limpung"
+                                            },
+                                            {
+                                                "code":  "3325090",
+                                                "name":  "Subah"
+                                            },
+                                            {
+                                                "code":  "3325100",
+                                                "name":  "Tulis"
+                                            },
+                                            {
+                                                "code":  "3325110",
+                                                "name":  "Batang"
+                                            },
+                                            {
+                                                "code":  "3325120",
+                                                "name":  "Warungasem"
+                                            },
+                                            {
+                                                "code":  "3325130",
+                                                "name":  "Kandeman"
+                                            },
+                                            {
+                                                "code":  "3325140",
+                                                "name":  "Pecalungan"
+                                            },
+                                            {
+                                                "code":  "3325150",
+                                                "name":  "Banyuputih"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3326",
+                          "name":  "Kabupaten Pekalongan",
+                          "districts":  [
+                                            {
+                                                "code":  "3326010",
+                                                "name":  "Kandangserang"
+                                            },
+                                            {
+                                                "code":  "3326020",
+                                                "name":  "Paninggaran"
+                                            },
+                                            {
+                                                "code":  "3326030",
+                                                "name":  "Lebakbarang"
+                                            },
+                                            {
+                                                "code":  "3326040",
+                                                "name":  "Petungkriyono"
+                                            },
+                                            {
+                                                "code":  "3326050",
+                                                "name":  "Talun"
+                                            },
+                                            {
+                                                "code":  "3326060",
+                                                "name":  "Doro"
+                                            },
+                                            {
+                                                "code":  "3326070",
+                                                "name":  "Karanganyar"
+                                            },
+                                            {
+                                                "code":  "3326080",
+                                                "name":  "Kajen"
+                                            },
+                                            {
+                                                "code":  "3326090",
+                                                "name":  "Kesesi"
+                                            },
+                                            {
+                                                "code":  "3326100",
+                                                "name":  "Sragi"
+                                            },
+                                            {
+                                                "code":  "3326110",
+                                                "name":  "Bojong"
+                                            },
+                                            {
+                                                "code":  "3326120",
+                                                "name":  "Wonopringgo"
+                                            },
+                                            {
+                                                "code":  "3326130",
+                                                "name":  "Kedungwuni"
+                                            },
+                                            {
+                                                "code":  "3326140",
+                                                "name":  "Buaran"
+                                            },
+                                            {
+                                                "code":  "3326150",
+                                                "name":  "Tirto"
+                                            },
+                                            {
+                                                "code":  "3326160",
+                                                "name":  "Wiradesa"
+                                            },
+                                            {
+                                                "code":  "3326170",
+                                                "name":  "Siwalan"
+                                            },
+                                            {
+                                                "code":  "3326180",
+                                                "name":  "Karangdadap"
+                                            },
+                                            {
+                                                "code":  "3326190",
+                                                "name":  "Wonokerto"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3327",
+                          "name":  "Kabupaten Pemalang",
+                          "districts":  [
+                                            {
+                                                "code":  "3327010",
+                                                "name":  "Moga"
+                                            },
+                                            {
+                                                "code":  "3327020",
+                                                "name":  "Pulosari"
+                                            },
+                                            {
+                                                "code":  "3327030",
+                                                "name":  "Belik"
+                                            },
+                                            {
+                                                "code":  "3327040",
+                                                "name":  "Watukumpul"
+                                            },
+                                            {
+                                                "code":  "3327050",
+                                                "name":  "Bodeh"
+                                            },
+                                            {
+                                                "code":  "3327060",
+                                                "name":  "Bantarbolang"
+                                            },
+                                            {
+                                                "code":  "3327070",
+                                                "name":  "Randudongkal"
+                                            },
+                                            {
+                                                "code":  "3327080",
+                                                "name":  "Pemalang"
+                                            },
+                                            {
+                                                "code":  "3327090",
+                                                "name":  "Taman"
+                                            },
+                                            {
+                                                "code":  "3327100",
+                                                "name":  "Petarukan"
+                                            },
+                                            {
+                                                "code":  "3327110",
+                                                "name":  "Ampelgading"
+                                            },
+                                            {
+                                                "code":  "3327120",
+                                                "name":  "Comal"
+                                            },
+                                            {
+                                                "code":  "3327130",
+                                                "name":  "Ulujami"
+                                            },
+                                            {
+                                                "code":  "3327140",
+                                                "name":  "Warungpring"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3328",
+                          "name":  "Kabupaten Tegal",
+                          "districts":  [
+                                            {
+                                                "code":  "3328010",
+                                                "name":  "Margasari"
+                                            },
+                                            {
+                                                "code":  "3328020",
+                                                "name":  "Bumijawa"
+                                            },
+                                            {
+                                                "code":  "3328030",
+                                                "name":  "Bojong"
+                                            },
+                                            {
+                                                "code":  "3328040",
+                                                "name":  "Balapulang"
+                                            },
+                                            {
+                                                "code":  "3328050",
+                                                "name":  "Pagerbarang"
+                                            },
+                                            {
+                                                "code":  "3328060",
+                                                "name":  "Lebaksiu"
+                                            },
+                                            {
+                                                "code":  "3328070",
+                                                "name":  "Jatinegara"
+                                            },
+                                            {
+                                                "code":  "3328080",
+                                                "name":  "Kedungbanteng"
+                                            },
+                                            {
+                                                "code":  "3328090",
+                                                "name":  "Pangkah"
+                                            },
+                                            {
+                                                "code":  "3328100",
+                                                "name":  "Slawi"
+                                            },
+                                            {
+                                                "code":  "3328110",
+                                                "name":  "Adiwerna"
+                                            },
+                                            {
+                                                "code":  "3328120",
+                                                "name":  "Talang"
+                                            },
+                                            {
+                                                "code":  "3328130",
+                                                "name":  "Dukuhturi"
+                                            },
+                                            {
+                                                "code":  "3328140",
+                                                "name":  "Tarub"
+                                            },
+                                            {
+                                                "code":  "3328150",
+                                                "name":  "Kramat"
+                                            },
+                                            {
+                                                "code":  "3328160",
+                                                "name":  "Suradadi"
+                                            },
+                                            {
+                                                "code":  "3328170",
+                                                "name":  "Warureja"
+                                            },
+                                            {
+                                                "code":  "3328180",
+                                                "name":  "Dukuhwaru"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3329",
+                          "name":  "Kabupaten Brebes",
+                          "districts":  [
+                                            {
+                                                "code":  "3329010",
+                                                "name":  "Salem"
+                                            },
+                                            {
+                                                "code":  "3329020",
+                                                "name":  "Bantarkawung"
+                                            },
+                                            {
+                                                "code":  "3329030",
+                                                "name":  "Bumiayu"
+                                            },
+                                            {
+                                                "code":  "3329040",
+                                                "name":  "Paguyangan"
+                                            },
+                                            {
+                                                "code":  "3329050",
+                                                "name":  "Sirampog"
+                                            },
+                                            {
+                                                "code":  "3329060",
+                                                "name":  "Tonjong"
+                                            },
+                                            {
+                                                "code":  "3329070",
+                                                "name":  "Jatibarang"
+                                            },
+                                            {
+                                                "code":  "3329080",
+                                                "name":  "Wanasari"
+                                            },
+                                            {
+                                                "code":  "3329090",
+                                                "name":  "Brebes"
+                                            },
+                                            {
+                                                "code":  "3329100",
+                                                "name":  "Songgom"
+                                            },
+                                            {
+                                                "code":  "3329110",
+                                                "name":  "Kersana"
+                                            },
+                                            {
+                                                "code":  "3329120",
+                                                "name":  "Losari"
+                                            },
+                                            {
+                                                "code":  "3329130",
+                                                "name":  "Tanjung"
+                                            },
+                                            {
+                                                "code":  "3329140",
+                                                "name":  "Bulakamba"
+                                            },
+                                            {
+                                                "code":  "3329150",
+                                                "name":  "Larangan"
+                                            },
+                                            {
+                                                "code":  "3329160",
+                                                "name":  "Ketanggungan"
+                                            },
+                                            {
+                                                "code":  "3329170",
+                                                "name":  "Banjarharjo"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3371",
+                          "name":  "Kota Magelang",
+                          "districts":  [
+                                            {
+                                                "code":  "3371010",
+                                                "name":  "Magelang Selatan"
+                                            },
+                                            {
+                                                "code":  "3371020",
+                                                "name":  "Magelang Utara"
+                                            },
+                                            {
+                                                "code":  "3371030",
+                                                "name":  "Magelang Tengah"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3372",
+                          "name":  "Kota Surakarta",
+                          "districts":  [
+                                            {
+                                                "code":  "3372010",
+                                                "name":  "Laweyan"
+                                            },
+                                            {
+                                                "code":  "3372020",
+                                                "name":  "Serengan"
+                                            },
+                                            {
+                                                "code":  "3372030",
+                                                "name":  "Pasar Kliwon"
+                                            },
+                                            {
+                                                "code":  "3372040",
+                                                "name":  "Jebres"
+                                            },
+                                            {
+                                                "code":  "3372050",
+                                                "name":  "Banjarsari"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3373",
+                          "name":  "Kota Salatiga",
+                          "districts":  [
+                                            {
+                                                "code":  "3373010",
+                                                "name":  "Sidorejo"
+                                            },
+                                            {
+                                                "code":  "3373020",
+                                                "name":  "Tingkir"
+                                            },
+                                            {
+                                                "code":  "3373030",
+                                                "name":  "Argomulyo"
+                                            },
+                                            {
+                                                "code":  "3373040",
+                                                "name":  "Sidomukti"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3374",
+                          "name":  "Kota Semarang",
+                          "districts":  [
+                                            {
+                                                "code":  "3374010",
+                                                "name":  "Semarang Tengah"
+                                            },
+                                            {
+                                                "code":  "3374020",
+                                                "name":  "Semarang Utara"
+                                            },
+                                            {
+                                                "code":  "3374030",
+                                                "name":  "Semarang Timur"
+                                            },
+                                            {
+                                                "code":  "3374040",
+                                                "name":  "Gayamsari"
+                                            },
+                                            {
+                                                "code":  "3374050",
+                                                "name":  "Genuk"
+                                            },
+                                            {
+                                                "code":  "3374060",
+                                                "name":  "Pedurungan"
+                                            },
+                                            {
+                                                "code":  "3374070",
+                                                "name":  "Semarang Selatan"
+                                            },
+                                            {
+                                                "code":  "3374080",
+                                                "name":  "Candisari"
+                                            },
+                                            {
+                                                "code":  "3374090",
+                                                "name":  "Gajahmungkur"
+                                            },
+                                            {
+                                                "code":  "3374100",
+                                                "name":  "Tembalang"
+                                            },
+                                            {
+                                                "code":  "3374110",
+                                                "name":  "Banyumanik"
+                                            },
+                                            {
+                                                "code":  "3374120",
+                                                "name":  "Gunungpati"
+                                            },
+                                            {
+                                                "code":  "3374130",
+                                                "name":  "Semarang Barat"
+                                            },
+                                            {
+                                                "code":  "3374140",
+                                                "name":  "Mijen"
+                                            },
+                                            {
+                                                "code":  "3374150",
+                                                "name":  "Ngaliyan"
+                                            },
+                                            {
+                                                "code":  "3374160",
+                                                "name":  "Tugu"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3375",
+                          "name":  "Kota Pekalongan",
+                          "districts":  [
+                                            {
+                                                "code":  "3375010",
+                                                "name":  "Pekalongan Barat"
+                                            },
+                                            {
+                                                "code":  "3375020",
+                                                "name":  "Pekalongan Timur"
+                                            },
+                                            {
+                                                "code":  "3375030",
+                                                "name":  "Pekalongan Utara"
+                                            },
+                                            {
+                                                "code":  "3375040",
+                                                "name":  "Pekalongan Selatan"
+                                            }
+                                        ]
+                      },
+                      {
+                          "code":  "3376",
+                          "name":  "Kota Tegal",
+                          "districts":  [
+                                            {
+                                                "code":  "3376010",
+                                                "name":  "Tegal Barat"
+                                            },
+                                            {
+                                                "code":  "3376020",
+                                                "name":  "Tegal Timur"
+                                            },
+                                            {
+                                                "code":  "3376030",
+                                                "name":  "Tegal Selatan"
+                                            },
+                                            {
+                                                "code":  "3376040",
+                                                "name":  "Margadana"
+                                            }
+                                        ]
+                      }
+                  ]
+}

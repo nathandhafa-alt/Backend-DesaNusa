@@ -60,10 +60,21 @@ class RegionAndVillageController extends Controller
 
     public function villages(Request $request): JsonResponse
     {
+        $latestPublishedProfiles = DB::table('village_profiles')
+            ->select('village_id')
+            ->selectRaw('MAX(id) as id')
+            ->where('status', 'published')
+            ->whereNull('deleted_at')
+            ->groupBy('village_id');
+
         $query = DB::table('villages')
             ->join('districts', 'villages.district_id', '=', 'districts.id')
             ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
             ->join('provinces', 'regencies.province_id', '=', 'provinces.id')
+            ->leftJoinSub($latestPublishedProfiles, 'latest_profiles', function ($join) {
+                $join->on('villages.id', '=', 'latest_profiles.village_id');
+            })
+            ->leftJoin('village_profiles as profile', 'profile.id', '=', 'latest_profiles.id')
             ->whereNull('villages.deleted_at')
             ->where('villages.is_active', true)
             ->select(
@@ -76,7 +87,17 @@ class RegionAndVillageController extends Controller
                 'regencies.id as regency_id',
                 'regencies.name as regency_name',
                 'provinces.id as province_id',
-                'provinces.name as province_name'
+                'provinces.name as province_name',
+                'profile.address',
+                'profile.latitude',
+                'profile.longitude',
+                'profile.population_count as population',
+                'profile.area_hectares as area',
+                'profile.history',
+                'profile.vision',
+                'profile.mission',
+                'profile.contact_phone as phone',
+                'profile.contact_email as email'
             );
 
         if ($request->filled('regency_id')) {
@@ -133,6 +154,7 @@ class RegionAndVillageController extends Controller
 
         $profile = DB::table('village_profiles')
             ->where('village_id', $villageId)
+            ->where('status', 'published')
             ->whereNull('deleted_at')
             ->latest('id')
             ->first();
@@ -175,6 +197,7 @@ class RegionAndVillageController extends Controller
         }
 
         $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
             'history' => ['nullable', 'string'],
             'vision' => ['nullable', 'string'],
             'mission' => ['nullable', 'string'],
@@ -182,21 +205,34 @@ class RegionAndVillageController extends Controller
             'area_hectares' => ['nullable', 'numeric', 'min:0'],
             'population_count' => ['nullable', 'integer', 'min:0'],
             'hamlet_count' => ['nullable', 'integer', 'min:0'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'address' => ['nullable', 'string'],
+            'latitude' => ['nullable', 'required_with:longitude,address', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
+            'address' => ['nullable', 'required_with:latitude,longitude', 'string', 'max:2000'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_email' => ['nullable', 'email', 'max:255'],
             'status' => ['required', 'string', Rule::in(['draft', 'published', 'archived'])],
         ]);
 
         $now = now();
-        $existing = DB::table('village_profiles')
+        $published = DB::table('village_profiles')
             ->where('village_id', $villageId)
+            ->where('status', 'published')
             ->whereNull('deleted_at')
+            ->latest('id')
             ->first();
+        $draft = DB::table('village_profiles')
+            ->where('village_id', $villageId)
+            ->where('status', 'draft')
+            ->whereNull('deleted_at')
+            ->latest('id')
+            ->first();
+        $canPublish = $this->scopeService->userHasPermission($user->id, 'regions.manage');
+        $status = $canPublish ? $validated['status'] : 'draft';
+        $existing = $draft ?? ($canPublish ? $published : null);
+        $currentVillageName = DB::table('villages')->where('id', $villageId)->value('name');
 
         $payload = [
+            'village_name' => $validated['name'] ?? ($existing->village_name ?? $currentVillageName),
             'history' => $validated['history'] ?? ($existing->history ?? null),
             'vision' => $validated['vision'] ?? ($existing->vision ?? null),
             'mission' => $validated['mission'] ?? ($existing->mission ?? null),
@@ -211,22 +247,33 @@ class RegionAndVillageController extends Controller
             'address' => $validated['address'] ?? ($existing->address ?? null),
             'contact_phone' => $validated['contact_phone'] ?? ($existing->contact_phone ?? null),
             'contact_email' => $validated['contact_email'] ?? ($existing->contact_email ?? null),
-            'status' => $this->scopeService->userHasPermission($user->id, 'regions.manage')
-                ? $validated['status']
-                : 'draft',
+            'status' => $status,
             'updated_at' => $now,
         ];
 
-        if ($existing) {
-            DB::table('village_profiles')->where('id', $existing->id)->update($payload);
-            $profileId = $existing->id;
-            $action = 'village_profile.updated';
-        } else {
+        [$profileId, $action] = DB::transaction(function () use ($existing, $payload, $status, $villageId, $now) {
+            if ($status === 'published') {
+                DB::table('villages')->where('id', $villageId)->update([
+                    'name' => $payload['village_name'],
+                    'updated_at' => $now,
+                ]);
+                DB::table('village_profiles')
+                    ->where('village_id', $villageId)
+                    ->where('status', 'published')
+                    ->whereNull('deleted_at')
+                    ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))
+                    ->update(['status' => 'archived', 'updated_at' => $now]);
+            }
+
+            if ($existing) {
+                DB::table('village_profiles')->where('id', $existing->id)->update($payload);
+                return [$existing->id, 'village_profile.updated'];
+            }
+
             $payload['village_id'] = $villageId;
             $payload['created_at'] = $now;
-            $profileId = DB::table('village_profiles')->insertGetId($payload);
-            $action = 'village_profile.created';
-        }
+            return [DB::table('village_profiles')->insertGetId($payload), 'village_profile.created'];
+        });
 
         $this->scopeService->logAudit(
             $user->id,

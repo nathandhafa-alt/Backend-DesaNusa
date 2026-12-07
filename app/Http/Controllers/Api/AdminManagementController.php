@@ -21,7 +21,7 @@ class AdminManagementController extends Controller
     {
         $allowedVillageIds = $this->scopeService->getAllowedVillageIds($request->user()->id);
         $definitions = [
-            'profil_desa' => ['village_profiles', 'status', ['draft'], 'village_id', 'address'],
+            'profil_desa' => ['village_profiles', 'status', ['draft'], 'village_id', 'village_name'],
             'potensi' => ['village_potentials', 'status', ['draft'], 'village_id', 'title'],
             'destinasi' => ['tourism_destinations', 'publication_status', ['draft', 'review'], 'village_id', 'name'],
             'umkm' => ['umkms', 'verification_status', ['pending', 'unverified', 'needs_revision'], 'village_id', 'name'],
@@ -37,7 +37,7 @@ class AdminManagementController extends Controller
                 ->join('villages', 'content.'.$villageColumn, '=', 'villages.id')
                 ->whereIn('content.'.$statusColumn, $statuses)
                 ->whereNull('content.deleted_at')
-                ->select('content.*', 'villages.name as village_name');
+                ->select('content.*', 'villages.name as registered_village_name');
             if ($allowedVillageIds !== null) {
                 $query->whereIn('content.'.$villageColumn, $allowedVillageIds);
             }
@@ -49,8 +49,12 @@ class AdminManagementController extends Controller
                 $submissions[] = [
                     'id' => (string) $record->id,
                     'type' => $type,
-                    'title' => (string) ($record->{$titleColumn} ?? 'Profil desa'),
-                    'village_name' => (string) $record->village_name,
+                    'title' => (string) (
+                        ($type === 'profil_desa' ? $record->village_name : $record->{$titleColumn})
+                        ?? $record->address
+                        ?? 'Profil desa'
+                    ),
+                    'village_name' => (string) $record->registered_village_name,
                     'village_id' => (int) $record->{$villageColumn},
                     'status' => (string) $record->{$statusColumn},
                     'created_at' => $record->created_at,
@@ -121,6 +125,20 @@ class AdminManagementController extends Controller
 
         DB::transaction(function () use ($table, $id, $updates, $request, $record, $validated, $type, $approved, $now) {
             DB::table($table)->where('id', $id)->update($updates);
+            if ($type === 'profil_desa' && $approved) {
+                if (!empty($record->village_name)) {
+                    DB::table('villages')->where('id', $record->village_id)->update([
+                        'name' => $record->village_name,
+                        'updated_at' => $now,
+                    ]);
+                }
+                DB::table('village_profiles')
+                    ->where('village_id', $record->village_id)
+                    ->where('status', 'published')
+                    ->whereNull('deleted_at')
+                    ->where('id', '!=', $id)
+                    ->update(['status' => 'archived', 'updated_at' => $now]);
+            }
             if ($type === 'umkm') {
                 DB::table('umkm_verifications')->insert([
                     'umkm_id' => $id,
@@ -142,7 +160,13 @@ class AdminManagementController extends Controller
                 $request->ip(),
                 $request->userAgent()
             );
-            $this->notifyVillageContentOwner((int) $record->village_id, (string) ($record->title ?? $record->name ?? 'Profil desa'), $approved, $validated['notes'] ?? null, $type);
+            $this->notifyVillageContentOwner(
+                (int) $record->village_id,
+                (string) ($record->village_name ?? $record->title ?? $record->name ?? 'Profil desa'),
+                $approved,
+                $validated['notes'] ?? null,
+                $type
+            );
         });
 
         return response()->json([
@@ -310,21 +334,29 @@ class AdminManagementController extends Controller
     public function villagesIndex(Request $request): JsonResponse
     {
         $allowedVillageIds = $this->scopeService->getAllowedVillageIds($request->user()->id);
+        $profileIds = DB::table('village_profiles')
+            ->select('village_id')
+            ->selectRaw("COALESCE(MAX(CASE WHEN status = 'draft' THEN id END), MAX(CASE WHEN status = 'published' THEN id END)) as profile_id")
+            ->whereNull('deleted_at')
+            ->groupBy('village_id');
+
         $query = DB::table('villages')
             ->join('districts', 'villages.district_id', '=', 'districts.id')
             ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
             ->join('provinces', 'regencies.province_id', '=', 'provinces.id')
-            ->leftJoin('village_profiles', function ($join) {
-                $join->on('villages.id', '=', 'village_profiles.village_id')
-                    ->whereNull('village_profiles.deleted_at');
+            ->leftJoinSub($profileIds, 'profile_ids', function ($join) {
+                $join->on('villages.id', '=', 'profile_ids.village_id');
             })
+            ->leftJoin('village_profiles', 'village_profiles.id', '=', 'profile_ids.profile_id')
             ->whereNull('villages.deleted_at')
             ->select(
                 'villages.id',
                 'villages.district_id',
                 'villages.code',
-                'villages.name',
+                DB::raw("COALESCE(NULLIF(village_profiles.village_name, ''), villages.name) as name"),
                 'villages.is_active',
+                'village_profiles.status',
+                'village_profiles.village_name',
                 'village_profiles.history',
                 'village_profiles.vision',
                 'village_profiles.mission',
@@ -357,10 +389,16 @@ class AdminManagementController extends Controller
     public function storeUser(Request $request): JsonResponse
     {
         $actor = $request->user();
-        if (!$this->isSuperAdmin($actor->id)) {
+        $isSuperAdmin = $this->isSuperAdmin($actor->id);
+        $isVillageAdmin = DB::table('user_roles')
+            ->join('roles', 'user_roles.role_id', '=', 'roles.id')
+            ->where('user_roles.user_id', $actor->id)
+            ->where('roles.name', 'village_admin')
+            ->exists();
+        if (!$isSuperAdmin && !$isVillageAdmin) {
             return response()->json([
                 'success' => false,
-                'message' => 'Hanya Super Admin yang dapat membuat akun.',
+                'message' => 'Hanya Super Admin atau Admin Desa yang dapat membuat akun staf.',
             ], 403);
         }
 
@@ -369,7 +407,9 @@ class AdminManagementController extends Controller
             'email' => ['required', 'email', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'role' => ['required', Rule::exists('roles', 'name'), Rule::in(['umkm_owner', 'tourist', 'investor_partner', 'village_staff', 'village_admin', 'district_admin', 'regency_admin', 'province_admin', 'super_admin'])],
+            'role' => ['required', Rule::exists('roles', 'name'), Rule::in($isSuperAdmin
+                ? ['umkm_owner', 'tourist', 'investor_partner', 'village_staff', 'village_admin', 'district_admin', 'regency_admin', 'province_admin', 'super_admin']
+                : ['village_staff'])],
             'scope_type' => ['required', Rule::in(['village', 'district', 'regency', 'province', 'global'])],
             'scope_id' => ['nullable', 'integer'],
             'village_id' => ['nullable', 'integer', 'exists:villages,id'],
@@ -404,6 +444,9 @@ class AdminManagementController extends Controller
             }
             $validated['village_id'] = (int) $scopeId;
             $validated['scope_id'] = (int) $scopeId;
+            if (!$isSuperAdmin && !$this->scopeService->canAccessVillage($actor->id, (int) $scopeId)) {
+                return response()->json(['success' => false, 'message' => 'Anda hanya dapat membuat staf untuk desa dalam cakupan Anda.'], 403);
+            }
         } elseif ($validated['scope_type'] !== 'global') {
             $scopeId = $validated['scope_id'] ?? null;
             if (!$scopeId || !DB::table($scopeTables[$validated['scope_type']])->where('id', $scopeId)->exists()) {
@@ -577,6 +620,8 @@ class AdminManagementController extends Controller
     public function storeVillage(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'province_id' => ['required', 'integer', 'exists:provinces,id'],
+            'regency_id' => ['required', 'integer', 'exists:regencies,id'],
             'district_id' => ['required', 'integer', 'exists:districts,id'],
             'code' => ['required', 'string', 'max:25', 'unique:villages,code'],
             'name' => ['required', 'string', 'max:255'],
@@ -587,12 +632,26 @@ class AdminManagementController extends Controller
             'area_hectares' => ['required', 'numeric', 'min:0'],
             'population_count' => ['required', 'integer', 'min:0'],
             'hamlet_count' => ['required', 'integer', 'min:0'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
             'address' => ['required', 'string', 'max:2000'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_email' => ['nullable', 'email', 'max:255'],
         ]);
+
+        $regionMatches = DB::table('districts')
+            ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
+            ->where('districts.id', $validated['district_id'])
+            ->where('regencies.id', $validated['regency_id'])
+            ->where('regencies.province_id', $validated['province_id'])
+            ->exists();
+        if (!$regionMatches) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kecamatan harus berada di kabupaten/kota dan provinsi yang dipilih.',
+                'errors' => ['district_id' => ['Kombinasi wilayah tidak sesuai.']],
+            ], 422);
+        }
 
         $now = now();
         $id = DB::transaction(function () use ($validated, $now) {
@@ -607,6 +666,7 @@ class AdminManagementController extends Controller
 
             DB::table('village_profiles')->insert([
                 'village_id' => $villageId,
+                'village_name' => $validated['name'],
                 'history' => $validated['history'] ?? null,
                 'vision' => $validated['vision'] ?? null,
                 'mission' => $validated['mission'] ?? null,
@@ -642,6 +702,9 @@ class AdminManagementController extends Controller
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'province_id' => ['sometimes', 'required', 'integer', 'exists:provinces,id'],
+            'regency_id' => ['sometimes', 'required', 'integer', 'exists:regencies,id'],
+            'district_id' => ['sometimes', 'required', 'integer', 'exists:districts,id'],
             'is_active' => ['sometimes', 'boolean'],
             'history' => ['sometimes', 'nullable', 'string'],
             'vision' => ['sometimes', 'nullable', 'string'],
@@ -649,27 +712,58 @@ class AdminManagementController extends Controller
             'area_hectares' => ['sometimes', 'required', 'numeric', 'min:0'],
             'population_count' => ['sometimes', 'required', 'integer', 'min:0'],
             'hamlet_count' => ['sometimes', 'required', 'integer', 'min:0'],
-            'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'required_with:longitude,address', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
             'address' => ['sometimes', 'required', 'string', 'max:2000'],
             'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'contact_email' => ['sometimes', 'nullable', 'email', 'max:255'],
         ]);
 
-        $villageFields = array_intersect_key($validated, array_flip(['name', 'is_active']));
-        $profileFields = array_diff_key($validated, $villageFields);
+        $districtId = (int) ($validated['district_id'] ?? $existing->district_id);
+        $districtQuery = DB::table('districts')
+            ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
+            ->where('districts.id', $districtId);
+        if (isset($validated['regency_id'])) {
+            $districtQuery->where('regencies.id', $validated['regency_id']);
+        }
+        if (isset($validated['province_id'])) {
+            $districtQuery->where('regencies.province_id', $validated['province_id']);
+        }
+        if (!$districtQuery->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kecamatan harus berada di kabupaten/kota dan provinsi yang dipilih.',
+                'errors' => ['district_id' => ['Kombinasi wilayah tidak sesuai.']],
+            ], 422);
+        }
+
+        $villageFields = array_intersect_key($validated, array_flip(['name', 'is_active', 'district_id']));
+        $profileFields = array_diff_key($validated, array_flip(['name', 'is_active', 'district_id', 'province_id', 'regency_id']));
+        if (isset($validated['name'])) {
+            $profileFields['village_name'] = $validated['name'];
+        }
         DB::transaction(function () use ($id, $villageFields, $profileFields) {
             if ($villageFields) {
                 DB::table('villages')->where('id', $id)->update(array_merge($villageFields, ['updated_at' => now()]));
             }
             if ($profileFields) {
-                $profile = DB::table('village_profiles')->where('village_id', $id)->whereNull('deleted_at')->first();
+                $profile = DB::table('village_profiles')
+                    ->where('village_id', $id)
+                    ->where('status', 'published')
+                    ->whereNull('deleted_at')
+                    ->latest('id')
+                    ->first();
+                DB::table('village_profiles')
+                    ->where('village_id', $id)
+                    ->where('status', 'draft')
+                    ->whereNull('deleted_at')
+                    ->update(['status' => 'archived', 'updated_at' => now()]);
                 if ($profile) {
                     DB::table('village_profiles')->where('id', $profile->id)->update(array_merge($profileFields, ['updated_at' => now()]));
                 } else {
                     DB::table('village_profiles')->insert(array_merge($profileFields, [
                         'village_id' => $id,
-                        'status' => 'draft',
+                        'status' => 'published',
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]));

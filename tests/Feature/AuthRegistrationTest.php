@@ -11,6 +11,21 @@ class AuthRegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_login_preflight_allows_the_local_frontend_origin(): void
+    {
+        foreach (['http://localhost:3000', 'http://192.168.56.1:8080'] as $origin) {
+            $response = $this->call('OPTIONS', '/api/auth/login', [], [], [], [
+                'HTTP_ORIGIN' => $origin,
+                'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
+                'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'content-type,accept',
+            ]);
+
+            $response
+                ->assertNoContent()
+                ->assertHeader('Access-Control-Allow-Origin', $origin);
+        }
+    }
+
     public function test_registration_persists_the_user_role_and_village_assignment(): void
     {
         $this->seed();
