@@ -31,7 +31,9 @@ class UmkmController extends Controller
         if (!$request->boolean('include_unverified')) {
             $query->where('umkms.status', 'published')
                 ->where('umkms.verification_status', 'verified');
-        } elseif ($request->user()) {
+        } elseif (!$request->user()) {
+            return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
+        } else {
             $allowed = $this->scopeService->getAllowedVillageIds($request->user()->id);
             if ($allowed !== null) {
                 $query->whereIn('umkms.village_id', $allowed);
@@ -64,6 +66,15 @@ class UmkmController extends Controller
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
             ],
+        ]);
+    }
+
+    public function categories(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Kategori UMKM.',
+            'data' => DB::table('umkm_categories')->select('id', 'name')->orderBy('name')->get(),
         ]);
     }
 
@@ -143,6 +154,69 @@ class UmkmController extends Controller
         ], 201);
     }
 
+    public function storeForAdmin(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'owner_id' => ['required', 'integer', 'exists:users,id'],
+            'village_id' => ['required', 'integer', 'exists:villages,id'],
+            'umkm_category_id' => ['nullable', 'integer', 'exists:umkm_categories,id'],
+            'name' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'address' => ['nullable', 'string'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'contact_phone' => ['nullable', 'string', 'max:30'],
+            'contact_whatsapp' => ['nullable', 'string', 'max:30'],
+            'external_link' => ['nullable', 'url', 'max:255'],
+        ]);
+        $villageId = (int) $validated['village_id'];
+
+        if (!$this->scopeService->canAccessVillage($user->id, $villageId)) {
+            return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
+        }
+
+        $isEligibleOwner = DB::table('user_roles')
+            ->join('roles', 'user_roles.role_id', '=', 'roles.id')
+            ->join('user_village_assignments', 'user_roles.user_id', '=', 'user_village_assignments.user_id')
+            ->join('users', 'users.id', '=', 'user_roles.user_id')
+            ->where('user_roles.user_id', $validated['owner_id'])
+            ->where('roles.name', 'umkm_owner')
+            ->where('user_village_assignments.village_id', $villageId)
+            ->where('users.is_active', true)
+            ->whereNull('users.deleted_at')
+            ->exists();
+        if (!$isEligibleOwner) {
+            return response()->json(['success' => false, 'message' => 'Pemilik harus memiliki akun UMKM pada desa yang dipilih.'], 422);
+        }
+
+        $now = now();
+        $id = DB::table('umkms')->insertGetId([
+            'village_id' => $villageId,
+            'owner_id' => $validated['owner_id'],
+            'umkm_category_id' => $validated['umkm_category_id'] ?? null,
+            'name' => $validated['name'],
+            'slug' => (Str::slug($validated['name']) ?: 'umkm').'-'.Str::lower(Str::random(6)),
+            'description' => $validated['description'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'latitude' => $validated['latitude'] ?? null,
+            'longitude' => $validated['longitude'] ?? null,
+            'contact_phone' => $validated['contact_phone'] ?? null,
+            'contact_whatsapp' => $validated['contact_whatsapp'] ?? null,
+            'external_link' => $validated['external_link'] ?? null,
+            'verification_status' => 'pending',
+            'status' => 'draft',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'UMKM berhasil ditambahkan dan menunggu verifikasi.',
+            'data' => DB::table('umkms')->find($id),
+        ], 201);
+    }
+
     public function update(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
@@ -171,6 +245,10 @@ class UmkmController extends Controller
             'status' => ['sometimes', 'string', Rule::in(['draft', 'published', 'archived'])],
         ]);
 
+        if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
+            $validated['verification_status'] = 'pending';
+            $validated['status'] = 'draft';
+        }
         DB::table('umkms')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));
 
         return response()->json([

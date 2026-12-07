@@ -1,19 +1,17 @@
 <?php
 
-use App\Http\Controllers\Api\AdminUserController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AdminManagementController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComplaintAndNewsController;
 use App\Http\Controllers\Api\InvestmentPartnershipController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\RegionAndVillageController;
 use App\Http\Controllers\Api\TourismController;
 use App\Http\Controllers\Api\UmkmController;
 use App\Http\Controllers\Api\VillagePotentialController;
 
 Route::get('/health', fn () => response()->json(['success' => true, 'message' => 'DESANUSA API is running']));
-
-Route::post('/admin-users', [AdminUserController::class, 'store']);
 
 // Auth
 Route::prefix('auth')->group(function () {
@@ -32,6 +30,9 @@ Route::get('/regencies', [RegionAndVillageController::class, 'regencies']);
 Route::get('/districts', [RegionAndVillageController::class, 'districts']);
 Route::get('/villages', [RegionAndVillageController::class, 'villages']);
 Route::get('/villages/{villageId}/profile', [RegionAndVillageController::class, 'showVillageProfile']);
+Route::get('/tourism-categories', [TourismController::class, 'categories']);
+Route::get('/umkm-categories', [UmkmController::class, 'categories']);
+Route::get('/investment-categories', [InvestmentPartnershipController::class, 'categories']);
 
 Route::get('/potentials', [VillagePotentialController::class, 'index']);
 Route::get('/potentials/{id}', [VillagePotentialController::class, 'show']);
@@ -50,16 +51,39 @@ Route::get('/news', [ComplaintAndNewsController::class, 'newsIndex']);
 
 // Protected Endpoints (Dashboard Role & Admin)
 Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+    Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+    Route::delete('/notifications/{id}', [NotificationController::class, 'destroy']);
+
     // Analitik & Monitoring Wilayah (Admin Desa, Kecamatan, Kab/Kota, Provinsi, Super Admin)
     Route::get('/admin/analytics', [AdminManagementController::class, 'dashboardAnalytics'])
+        ->middleware('permission:analytics.view');
+    Route::get('/admin/villages', [AdminManagementController::class, 'villagesIndex'])
+        ->middleware('permission:analytics.view');
+    Route::get('/admin/tourism', [TourismController::class, 'index'])
+        ->middleware('permission:analytics.view');
+    Route::get('/admin/potentials', [VillagePotentialController::class, 'index'])
+        ->middleware('permission:analytics.view');
+    Route::get('/admin/umkms', [UmkmController::class, 'index'])
+        ->middleware('permission:analytics.view');
+    Route::post('/admin/umkms', [UmkmController::class, 'storeForAdmin'])
+        ->middleware('permission:umkm.verify');
+    Route::get('/admin/opportunities', [InvestmentPartnershipController::class, 'opportunities'])
+        ->middleware('permission:analytics.view');
+    Route::get('/admin/news', [ComplaintAndNewsController::class, 'newsIndex'])
         ->middleware('permission:analytics.view');
 
     // Manajemen Pengguna & Staf (Admin Desa & Super Admin)
     Route::get('/admin/users', [AdminManagementController::class, 'usersIndex'])
         ->middleware('permission:users.manage');
+    Route::get('/admin/umkm-owners', [AdminManagementController::class, 'umkmOwners'])
+        ->middleware('permission:umkm.verify');
     Route::post('/admin/users', [AdminManagementController::class, 'storeUser'])
         ->middleware('permission:users.manage');
     Route::put('/admin/users/{id}', [AdminManagementController::class, 'updateUser'])
+        ->middleware('permission:users.manage');
+    Route::delete('/admin/users/{id}', [AdminManagementController::class, 'archiveUser'])
         ->middleware('permission:users.manage');
 
     // Master Desa & Audit Log (Super Admin)
@@ -67,8 +91,14 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('permission:regions.manage');
     Route::put('/admin/villages/{id}', [AdminManagementController::class, 'updateVillage'])
         ->middleware('permission:regions.manage');
+    Route::delete('/admin/villages/{id}', [AdminManagementController::class, 'archiveVillage'])
+        ->middleware('permission:regions.manage');
     Route::get('/admin/audit-logs', [AdminManagementController::class, 'auditLogs'])
         ->middleware('permission:audit_logs.view');
+    Route::get('/admin/content-submissions', [AdminManagementController::class, 'contentSubmissions'])
+        ->middleware('permission:content.review');
+    Route::patch('/admin/content-submissions/{type}/{id}', [AdminManagementController::class, 'reviewContent'])
+        ->middleware('permission:content.review');
 
     // Profil Desa (Admin Desa / Super Admin)
     Route::put('/villages/{villageId}/profile', [RegionAndVillageController::class, 'upsertVillageProfile'])
@@ -96,6 +126,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Peluang Investasi & Proposal Kemitraan
     Route::post('/opportunities', [InvestmentPartnershipController::class, 'storeOpportunity'])->middleware('permission:investments.manage');
     Route::put('/opportunities/{id}', [InvestmentPartnershipController::class, 'updateOpportunity'])->middleware('permission:investments.manage');
+    Route::delete('/opportunities/{id}', [InvestmentPartnershipController::class, 'archiveOpportunity'])->middleware('permission:investments.manage');
     Route::post('/opportunities/{opportunityId}/submissions', [InvestmentPartnershipController::class, 'submitProposal'])->middleware('permission:proposals.submit');
     Route::get('/submissions', [InvestmentPartnershipController::class, 'submissions']);
     Route::post('/submissions/{submissionId}/review', [InvestmentPartnershipController::class, 'reviewSubmission'])->middleware('permission:proposals.manage');

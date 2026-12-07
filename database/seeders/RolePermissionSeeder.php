@@ -50,7 +50,7 @@ class RolePermissionSeeder extends Seeder
             [
                 'name' => 'province_admin',
                 'label' => 'Admin Provinsi',
-                'description' => 'Memantau perkembangan dan statistik desa di Jawa Tengah',
+                'description' => 'Mengelola konten dalam cakupan provinsi dan meninjau pengajuan desa',
             ],
             [
                 'name' => 'super_admin',
@@ -84,6 +84,7 @@ class RolePermissionSeeder extends Seeder
             ['name' => 'complaints.create', 'label' => 'Kirim Pengaduan & Aspirasi', 'module' => 'complaints'],
             ['name' => 'complaints.manage', 'label' => 'Kelola Pengaduan', 'module' => 'complaints'],
             ['name' => 'news.manage', 'label' => 'Kelola Berita & Kegiatan', 'module' => 'news'],
+            ['name' => 'content.review', 'label' => 'Tinjau Konten Desa', 'module' => 'content'],
             ['name' => 'analytics.view', 'label' => 'Lihat Analitik', 'module' => 'analytics'],
             ['name' => 'audit_logs.view', 'label' => 'Lihat Audit Log', 'module' => 'system'],
         ];
@@ -100,7 +101,16 @@ class RolePermissionSeeder extends Seeder
 
         $rolePermissionsMap = [
             'super_admin' => DB::table('permissions')->pluck('name')->all(),
-            'province_admin' => ['analytics.view'],
+            'province_admin' => [
+                'analytics.view',
+                'villages.manage',
+                'potentials.manage',
+                'tourism.manage',
+                'umkm.verify',
+                'investments.manage',
+                'news.manage',
+                'content.review',
+            ],
             'regency_admin' => ['analytics.view'],
             'district_admin' => ['analytics.view'],
             'village_admin' => [

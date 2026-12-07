@@ -30,7 +30,9 @@ class TourismController extends Controller
 
         if (!$request->boolean('all_status')) {
             $query->where('tourism_destinations.publication_status', 'published');
-        } elseif ($request->user()) {
+        } elseif (!$request->user()) {
+            return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
+        } else {
             $allowed = $this->scopeService->getAllowedVillageIds($request->user()->id);
             if ($allowed !== null) {
                 $query->whereIn('tourism_destinations.village_id', $allowed);
@@ -63,6 +65,15 @@ class TourismController extends Controller
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
             ],
+        ]);
+    }
+
+    public function categories(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Kategori wisata.',
+            'data' => DB::table('tourism_categories')->select('id', 'name')->orderBy('name')->get(),
         ]);
     }
 
@@ -122,6 +133,9 @@ class TourismController extends Controller
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
+        $publicationStatus = $this->scopeService->userHasPermission($user->id, 'regions.manage')
+            ? ($validated['publication_status'] ?? 'draft')
+            : 'review';
         $now = now();
         $id = DB::table('tourism_destinations')->insertGetId([
             'village_id' => $validated['village_id'],
@@ -139,7 +153,7 @@ class TourismController extends Controller
             'manager_name' => $validated['manager_name'] ?? null,
             'manager_contact' => $validated['manager_contact'] ?? null,
             'operation_status' => $validated['operation_status'] ?? 'active',
-            'publication_status' => $validated['publication_status'] ?? 'draft',
+            'publication_status' => $publicationStatus,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
@@ -175,6 +189,9 @@ class TourismController extends Controller
             'publication_status' => ['sometimes', Rule::in(['draft', 'review', 'published', 'archived'])],
         ]);
 
+        if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
+            $validated['publication_status'] = 'review';
+        }
         DB::table('tourism_destinations')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));
 
         return response()->json([

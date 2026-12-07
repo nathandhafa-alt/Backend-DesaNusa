@@ -211,7 +211,9 @@ class RegionAndVillageController extends Controller
             'address' => $validated['address'] ?? ($existing->address ?? null),
             'contact_phone' => $validated['contact_phone'] ?? ($existing->contact_phone ?? null),
             'contact_email' => $validated['contact_email'] ?? ($existing->contact_email ?? null),
-            'status' => $validated['status'],
+            'status' => $this->scopeService->userHasPermission($user->id, 'regions.manage')
+                ? $validated['status']
+                : 'draft',
             'updated_at' => $now,
         ];
 

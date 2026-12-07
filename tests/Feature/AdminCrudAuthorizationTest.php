@@ -1,0 +1,218 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdminCrudAuthorizationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_only_super_admin_can_create_accounts(): void
+    {
+        $this->seed();
+        $this->postJson('/api/admin-users', [
+            'name' => 'Akun Tidak Terotorisasi',
+            'email' => 'tanpa-otorisasi@example.test',
+            'password' => 'password123',
+        ])->assertNotFound();
+
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->value('id');
+
+        Sanctum::actingAs($villageAdmin);
+        $this->postJson('/api/admin/users', [
+            'name' => 'Akun Staf Baru',
+            'email' => 'staf-baru@example.test',
+            'password' => 'password123',
+            'role' => 'village_staff',
+            'scope_type' => 'village',
+            'scope_id' => $villageId,
+            'village_id' => $villageId,
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('users', ['email' => 'staf-baru@example.test']);
+
+        Sanctum::actingAs(User::where('email', 'superadmin@desanusa.id')->firstOrFail());
+        $this->postJson('/api/admin/users', [
+            'name' => 'Akun Admin Desa Baru',
+            'email' => 'admin-desa-baru@example.test',
+            'password' => 'password123',
+            'role' => 'village_admin',
+            'scope_type' => 'village',
+            'scope_id' => $villageId,
+            'village_id' => $villageId,
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('users', ['email' => 'admin-desa-baru@example.test']);
+    }
+
+    public function test_village_admin_only_lists_villages_in_its_scope(): void
+    {
+        $this->seed();
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $assignedVillageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $districtId = (int) DB::table('villages')->where('id', $assignedVillageId)->value('district_id');
+        DB::table('villages')->insert([
+            'district_id' => $districtId,
+            'code' => '3304090099',
+            'name' => 'Desa Di Luar Scope',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Sanctum::actingAs($villageAdmin);
+        $response = $this->getJson('/api/admin/villages')->assertOk();
+
+        $this->assertSame([$assignedVillageId], array_map(
+            'intval',
+            array_column($response->json('data'), 'id')
+        ));
+    }
+
+    public function test_unpublished_content_lists_require_authentication(): void
+    {
+        $this->seed();
+
+        foreach ([
+            '/api/tourism?all_status=1',
+            '/api/potentials?all_status=1',
+            '/api/umkms?include_unverified=1',
+            '/api/opportunities?all_status=1',
+            '/api/news?all_status=1',
+        ] as $endpoint) {
+            $this->getJson($endpoint)->assertUnauthorized();
+        }
+    }
+
+    public function test_village_admin_can_manage_staff_only_in_its_scope(): void
+    {
+        $this->seed();
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $districtId = (int) DB::table('villages')->where('id', $villageId)->value('district_id');
+        $otherVillageId = DB::table('villages')->insertGetId([
+            'district_id' => $districtId,
+            'code' => '3304090098',
+            'name' => 'Desa Lain',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $inScopeStaffId = $this->createStaff('staf-dalam-scope@example.test', $villageId);
+        $outOfScopeStaffId = $this->createStaff('staf-luar-scope@example.test', $otherVillageId);
+
+        Sanctum::actingAs($villageAdmin);
+        $this->putJson("/api/admin/users/{$inScopeStaffId}", ['name' => 'Staf Diperbarui'])
+            ->assertOk();
+        $this->deleteJson("/api/admin/users/{$inScopeStaffId}")->assertOk();
+        $this->putJson("/api/admin/users/{$outOfScopeStaffId}", ['name' => 'Tidak Diizinkan'])
+            ->assertForbidden();
+        $this->deleteJson("/api/admin/users/{$outOfScopeStaffId}")->assertForbidden();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $inScopeStaffId,
+            'name' => 'Staf Diperbarui',
+            'is_active' => false,
+        ]);
+        $this->assertTrue(DB::table('users')->where('id', $inScopeStaffId)->whereNotNull('deleted_at')->exists());
+    }
+
+    public function test_super_admin_creates_a_village_with_its_initial_profile(): void
+    {
+        $this->seed();
+        $districtId = (int) DB::table('districts')->value('id');
+        Sanctum::actingAs(User::where('email', 'superadmin@desanusa.id')->firstOrFail());
+
+        $response = $this->postJson('/api/admin/villages', [
+            'district_id' => $districtId,
+            'code' => '3304090097',
+            'name' => 'Desa Profil Lengkap',
+            'area_hectares' => 125.5,
+            'population_count' => 1200,
+            'hamlet_count' => 4,
+            'address' => 'Jl. Desa No. 1',
+            'contact_phone' => '08123456789',
+            'vision' => 'Desa maju dan mandiri',
+        ])->assertCreated();
+
+        $villageId = (int) $response->json('data.id');
+        $this->assertDatabaseHas('village_profiles', [
+            'village_id' => $villageId,
+            'address' => 'Jl. Desa No. 1',
+            'population_count' => 1200,
+            'status' => 'published',
+        ]);
+    }
+
+    public function test_province_admin_can_submit_scoped_content_for_review_but_cannot_manage_master_records(): void
+    {
+        $this->seed();
+        $provinceAdmin = User::where('email', 'provinsi@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        Sanctum::actingAs($provinceAdmin);
+
+        $this->postJson('/api/admin/villages', [])->assertForbidden();
+        $this->postJson('/api/admin/users', [])->assertForbidden();
+        $submission = $this->postJson('/api/tourism', [
+            'village_id' => $villageId,
+            'name' => 'Destinasi Provinsi',
+            'publication_status' => 'published',
+        ])->assertCreated();
+        $this->assertSame('review', $submission->json('data.publication_status'));
+
+        $contentId = (int) $submission->json('data.id');
+        $this->getJson('/api/admin/content-submissions')
+            ->assertOk()
+            ->assertJsonFragment(['id' => (string) $contentId, 'type' => 'destinasi']);
+
+        $this->patchJson("/api/admin/content-submissions/destinasi/{$contentId}", [
+            'decision' => 'approve',
+        ])->assertOk();
+        $this->assertDatabaseHas('tourism_destinations', [
+            'id' => $contentId,
+            'publication_status' => 'published',
+        ]);
+
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        Sanctum::actingAs($villageAdmin);
+        $this->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'Konten disetujui']);
+    }
+
+    private function createStaff(string $email, int $villageId): int
+    {
+        $now = now();
+        $userId = DB::table('users')->insertGetId([
+            'name' => 'Staf Desa',
+            'email' => $email,
+            'password' => Hash::make('password123'),
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('user_roles')->insert([
+            'user_id' => $userId,
+            'role_id' => DB::table('roles')->where('name', 'village_staff')->value('id'),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('user_village_assignments')->insert([
+            'user_id' => $userId,
+            'village_id' => $villageId,
+            'scope_type' => 'village',
+            'scope_id' => $villageId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return $userId;
+    }
+}

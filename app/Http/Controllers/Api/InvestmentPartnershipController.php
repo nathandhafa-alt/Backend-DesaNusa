@@ -30,7 +30,9 @@ class InvestmentPartnershipController extends Controller
 
         if (!$request->boolean('all_status')) {
             $query->where('investment_opportunities.status', 'published');
-        } elseif ($request->user()) {
+        } elseif (!$request->user()) {
+            return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
+        } else {
             $allowed = $this->scopeService->getAllowedVillageIds($request->user()->id);
             if ($allowed !== null) {
                 $query->whereIn('investment_opportunities.village_id', $allowed);
@@ -59,6 +61,15 @@ class InvestmentPartnershipController extends Controller
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
             ],
+        ]);
+    }
+
+    public function categories(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Kategori peluang investasi.',
+            'data' => DB::table('investment_categories')->select('id', 'name')->orderBy('name')->get(),
         ]);
     }
 
@@ -101,7 +112,9 @@ class InvestmentPartnershipController extends Controller
             'location_details' => $validated['location_details'] ?? null,
             'contact_person' => $validated['contact_person'] ?? null,
             'contact_info' => $validated['contact_info'] ?? null,
-            'status' => $validated['status'] ?? 'draft',
+            'status' => $this->scopeService->userHasPermission($user->id, 'regions.manage')
+                ? ($validated['status'] ?? 'draft')
+                : 'review',
             'created_at' => $now,
             'updated_at' => $now,
         ]);
@@ -127,6 +140,7 @@ class InvestmentPartnershipController extends Controller
         }
 
         $validated = $request->validate([
+            'investment_category_id' => ['nullable', 'integer', 'exists:investment_categories,id'],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'cooperation_scheme' => ['nullable', 'string', 'max:255'],
@@ -134,6 +148,9 @@ class InvestmentPartnershipController extends Controller
             'status' => ['sometimes', Rule::in(['draft', 'review', 'published', 'closed', 'archived'])],
         ]);
 
+        if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
+            $validated['status'] = 'review';
+        }
         DB::table('investment_opportunities')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));
 
         return response()->json([
@@ -141,6 +158,29 @@ class InvestmentPartnershipController extends Controller
             'message' => 'Peluang investasi berhasil diperbarui.',
             'data' => DB::table('investment_opportunities')->find($id),
         ]);
+    }
+
+    public function archiveOpportunity(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $existing = DB::table('investment_opportunities')->where('id', $id)->whereNull('deleted_at')->first();
+
+        if (!$existing) {
+            return response()->json(['success' => false, 'message' => 'Peluang tidak ditemukan.'], 404);
+        }
+
+        if (!$this->scopeService->canAccessVillage($user->id, (int) $existing->village_id)) {
+            return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
+        }
+
+        $now = now();
+        DB::table('investment_opportunities')->where('id', $id)->update([
+            'status' => 'archived',
+            'deleted_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return response()->json(['success' => true, 'message' => 'Peluang investasi berhasil diarsipkan.']);
     }
 
     public function submitProposal(Request $request, int $opportunityId): JsonResponse

@@ -175,7 +175,9 @@ class ComplaintAndNewsController extends Controller
 
         if (!$request->boolean('all_status')) {
             $query->where('news.status', 'published');
-        } elseif ($request->user()) {
+        } elseif (!$request->user()) {
+            return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
+        } else {
             $allowed = $this->scopeService->getAllowedVillageIds($request->user()->id);
             if ($allowed !== null) {
                 $query->whereIn('news.village_id', $allowed);
@@ -209,7 +211,9 @@ class ComplaintAndNewsController extends Controller
         }
 
         $now = now();
-        $status = $validated['status'] ?? 'draft';
+        $status = $this->scopeService->userHasPermission($user->id, 'regions.manage')
+            ? ($validated['status'] ?? 'draft')
+            : 'review';
         $id = DB::table('news')->insertGetId([
             'village_id' => $validated['village_id'],
             'author_id' => $user->id,
@@ -252,7 +256,11 @@ class ComplaintAndNewsController extends Controller
 
         $now = now();
         $payload = array_merge($validated, ['updated_at' => $now]);
-        if (($validated['status'] ?? null) === 'published' && !$existing->published_at) {
+        if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
+            $payload['status'] = 'review';
+            $payload['published_at'] = null;
+        }
+        if (($payload['status'] ?? null) === 'published' && !$existing->published_at) {
             $payload['published_at'] = $now;
         }
 

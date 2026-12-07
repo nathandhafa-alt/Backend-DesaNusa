@@ -34,12 +34,22 @@ class VillagePotentialController extends Controller
         $query = DB::table('village_potentials')
             ->join('villages', 'village_potentials.village_id', '=', 'villages.id')
             ->whereNull('village_potentials.deleted_at')
-            ->where('village_potentials.status', 'published')
             ->select(
                 'village_potentials.*',
                 'villages.name as village_name',
                 'villages.code as village_code'
             );
+
+        if (!$request->boolean('all_status')) {
+            $query->where('village_potentials.status', 'published');
+        } elseif (!$request->user()) {
+            return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
+        } else {
+            $allowed = $this->scopeService->getAllowedVillageIds($request->user()->id);
+            if ($allowed !== null) {
+                $query->whereIn('village_potentials.village_id', $allowed);
+            }
+        }
 
         if ($request->filled('village_id')) {
             $query->where('village_potentials.village_id', (int) $request->query('village_id'));
@@ -144,7 +154,9 @@ class VillagePotentialController extends Controller
             'location_details' => $validated['location_details'] ?? null,
             'latitude' => $validated['latitude'] ?? null,
             'longitude' => $validated['longitude'] ?? null,
-            'status' => $validated['status'] ?? 'draft',
+            'status' => $this->scopeService->userHasPermission($user->id, 'regions.manage')
+                ? ($validated['status'] ?? 'draft')
+                : 'draft',
             'created_at' => $now,
             'updated_at' => $now,
         ];
@@ -202,6 +214,9 @@ class VillagePotentialController extends Controller
             'status' => ['sometimes', 'required', 'string', Rule::in(['draft', 'published', 'archived'])],
         ]);
 
+        if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
+            $validated['status'] = 'draft';
+        }
         $payload = array_merge($validated, ['updated_at' => now()]);
         DB::table('village_potentials')->where('id', $id)->update($payload);
 

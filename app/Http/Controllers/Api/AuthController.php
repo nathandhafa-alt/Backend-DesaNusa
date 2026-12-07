@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
@@ -22,7 +23,12 @@ class AuthController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'role' => ['required', 'string', Rule::in($allowedSelfRegisterRoles)],
+            'role' => [
+                'required',
+                'string',
+                Rule::in($allowedSelfRegisterRoles),
+                Rule::exists('roles', 'name'),
+            ],
             'village_id' => ['nullable', 'integer', 'exists:villages,id'],
         ]);
 
@@ -40,16 +46,14 @@ class AuthController extends Controller
             ]);
 
             $roleId = DB::table('roles')->where('name', $validated['role'])->value('id');
-            if ($roleId) {
-                DB::table('user_roles')->insert([
-                    'user_id' => $id,
-                    'role_id' => $roleId,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-            }
+            DB::table('user_roles')->insert([
+                'user_id' => $id,
+                'role_id' => $roleId,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
 
-            if (!empty($validated['village_id'])) {
+            if (! empty($validated['village_id'])) {
                 DB::table('user_village_assignments')->insert([
                     'user_id' => $id,
                     'village_id' => $validated['village_id'],
@@ -62,6 +66,27 @@ class AuthController extends Controller
 
             return $id;
         });
+
+        $superAdminIds = DB::table('user_roles')
+            ->join('roles', 'user_roles.role_id', '=', 'roles.id')
+            ->where('roles.name', 'super_admin')
+            ->pluck('user_roles.user_id');
+        foreach ($superAdminIds as $adminId) {
+            DB::table('notifications')->insert([
+                'id' => (string) Str::uuid(),
+                'type' => 'user_registered',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $adminId,
+                'data' => json_encode([
+                    'title' => 'Pengguna baru terdaftar',
+                    'message' => $validated['name'].' membuat akun DESANUSA.',
+                    'link' => '/dashboard/pengguna',
+                ]),
+                'read_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
 
         $userModel = User::findOrFail($userId);
         $token = $userModel->createToken('desanusa-api')->plainTextToken;
@@ -96,14 +121,14 @@ class AuthController extends Controller
 
         $userModel = User::where('email', $validated['email'])->first();
 
-        if (!$userModel || !Hash::check($validated['password'], $userModel->password)) {
+        if (! $userModel || ! Hash::check($validated['password'], $userModel->password)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Email atau password tidak valid.',
             ], 401);
         }
 
-        if (!$userModel->is_active) {
+        if (! $userModel->is_active) {
             return response()->json([
                 'success' => false,
                 'message' => 'Akun Anda sedang nonaktif.',
