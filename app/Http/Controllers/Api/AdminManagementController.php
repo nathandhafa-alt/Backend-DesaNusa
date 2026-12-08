@@ -19,7 +19,9 @@ class AdminManagementController extends Controller
 
     public function contentSubmissions(Request $request): JsonResponse
     {
-        $allowedVillageIds = $this->scopeService->getAllowedVillageIds($request->user()->id);
+        $actorId = (int) $request->user()->id;
+        $isSuperAdmin = $this->isSuperAdmin($actorId);
+        $allowedVillageIds = $this->scopeService->getAllowedVillageIds($actorId);
         $definitions = [
             'profil_desa' => ['village_profiles', 'status', ['draft'], 'village_id', 'village_name'],
             'potensi' => ['village_potentials', 'status', ['draft'], 'village_id', 'title'],
@@ -33,6 +35,9 @@ class AdminManagementController extends Controller
         $submissions = [];
 
         foreach ($definitions as $type => [$table, $statusColumn, $statuses, $villageColumn, $titleColumn]) {
+            if ($type === 'destinasi' && !$isSuperAdmin) {
+                continue;
+            }
             $query = DB::table($table.' as content')
                 ->join('villages', 'content.'.$villageColumn, '=', 'villages.id')
                 ->whereIn('content.'.$statusColumn, $statuses)
@@ -63,7 +68,7 @@ class AdminManagementController extends Controller
             }
         }
 
-        if ($this->isSuperAdmin((int) $request->user()->id)) {
+        if ($isSuperAdmin) {
             $villageRequests = DB::table('village_registration_requests as requests')
                 ->join('users', 'users.id', '=', 'requests.user_id')
                 ->join('provinces', 'provinces.id', '=', 'requests.province_id')
@@ -108,6 +113,12 @@ class AdminManagementController extends Controller
     {
         if ($type === 'pendaftaran_desa') {
             return $this->reviewVillageRegistrationRequest($request, $id);
+        }
+        if ($type === 'destinasi' && !$this->isSuperAdmin((int) $request->user()->id)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya Super Admin yang dapat menyetujui destinasi wisata.',
+            ], 403);
         }
 
         $definitions = [
@@ -215,10 +226,10 @@ class AdminManagementController extends Controller
     public function storeVillageRegistrationRequest(Request $request): JsonResponse
     {
         $actorId = (int) $request->user()->id;
-        if (!$this->isVillageAdmin($actorId)) {
+        if (!$this->isSuperAdmin($actorId)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Hanya admin desa yang dapat mengajukan pendaftaran desa.',
+                'message' => 'Admin Desa tidak dapat menambahkan atau mengajukan desa baru. Hubungi Super Admin.',
             ], 403);
         }
 
@@ -252,6 +263,18 @@ class AdminManagementController extends Controller
                 'success' => false,
                 'message' => 'Kecamatan harus berada di kabupaten/kota dan provinsi yang dipilih.',
                 'errors' => ['district_id' => ['Kombinasi wilayah tidak sesuai.']],
+            ], 422);
+        }
+
+        $districtCode = (string) DB::table('districts')
+            ->where('id', $validated['district_id'])
+            ->value('code');
+        if (!preg_match('/^\d{10}$/', $validated['village_code'])
+            || substr($validated['village_code'], 0, 6) !== substr($districtCode, 0, 6)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kode desa harus berupa kode wilayah 10 digit yang sesuai dengan kecamatan.',
+                'errors' => ['village_code' => ['Kode desa tidak cocok dengan kecamatan yang dipilih.']],
             ], 422);
         }
 
@@ -658,7 +681,7 @@ class AdminManagementController extends Controller
         $allowedVillageIds = $this->scopeService->getAllowedVillageIds($request->user()->id);
         $profileIds = DB::table('village_profiles')
             ->select('village_id')
-            ->selectRaw("COALESCE(MAX(CASE WHEN status = 'draft' THEN id END), MAX(CASE WHEN status = 'published' THEN id END)) as profile_id")
+            ->selectRaw("COALESCE(MAX(CASE WHEN status = 'draft' THEN id END), MAX(CASE WHEN status = 'published' THEN id END), MAX(CASE WHEN status = 'archived' THEN id END)) as profile_id")
             ->whereNull('deleted_at')
             ->groupBy('village_id');
 
@@ -686,6 +709,7 @@ class AdminManagementController extends Controller
                 'village_profiles.population_count',
                 'village_profiles.hamlet_count',
                 'village_profiles.address',
+                'village_profiles.image',
                 'village_profiles.contact_phone',
                 'village_profiles.contact_email',
                 'village_profiles.latitude',
@@ -778,6 +802,23 @@ class AdminManagementController extends Controller
             $validated['scope_id'] = (int) $scopeId;
             if (!$isSuperAdmin && !$this->scopeService->canAccessVillage($actor->id, (int) $scopeId)) {
                 return response()->json(['success' => false, 'message' => 'Anda hanya dapat membuat staf untuk desa dalam cakupan Anda.'], 403);
+            }
+            if ($validated['role'] === 'village_admin') {
+                $hasActiveAdmin = DB::table('user_village_assignments')
+                    ->join('users', 'users.id', '=', 'user_village_assignments.user_id')
+                    ->join('user_roles', 'user_roles.user_id', '=', 'users.id')
+                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                    ->where('user_village_assignments.village_id', (int) $scopeId)
+                    ->where('roles.name', 'village_admin')
+                    ->where('users.is_active', true)
+                    ->whereNull('users.deleted_at')
+                    ->exists();
+                if ($hasActiveAdmin) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Desa ini sudah memiliki akun Admin Desa aktif.',
+                    ], 409);
+                }
             }
         } elseif ($validated['scope_type'] !== 'global') {
             $scopeId = $validated['scope_id'] ?? null;

@@ -4,15 +4,19 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\ImageStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class RegionAndVillageController extends Controller
 {
-    public function __construct(private readonly AccessScopeService $scopeService)
-    {
+    public function __construct(
+        private readonly AccessScopeService $scopeService,
+        private readonly ImageStorage $imageStorage
+    ) {
     }
 
     public function provinces(): JsonResponse
@@ -142,7 +146,8 @@ class RegionAndVillageController extends Controller
                 'profile.vision',
                 'profile.mission',
                 'profile.contact_phone as phone',
-                'profile.contact_email as email'
+                'profile.contact_email as email',
+                'profile.image'
             );
 
         if ($request->filled('regency_id')) {
@@ -270,6 +275,7 @@ class RegionAndVillageController extends Controller
             'latitude' => ['nullable', 'required_if:status,published', 'required_with:longitude,address', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'required_if:status,published', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
             'address' => ['nullable', 'required_if:status,published', 'required_with:latitude,longitude', 'string', 'max:2000'],
+            'image' => ['nullable', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_email' => ['nullable', 'email', 'max:255'],
             'status' => ['required', 'string', Rule::in(['draft', 'published', 'archived'])],
@@ -299,6 +305,14 @@ class RegionAndVillageController extends Controller
         $existing = $status === 'draft'
             ? $draft
             : ($draft ?? ($canPublish ? $published : null));
+        if ($status === 'published' && empty($validated['image']) && empty($existing->image ?? null)) {
+            throw ValidationException::withMessages([
+                'image' => ['Unggah foto profil desa sebelum menerbitkan profil.'],
+            ]);
+        }
+        $image = !empty($validated['image'])
+            ? $this->imageStorage->storeJpegDataUrl($validated['image'], 'villages')
+            : ($existing->image ?? null);
         $currentVillageName = DB::table('villages')->where('id', $villageId)->value('name');
 
         $payload = [
@@ -315,6 +329,7 @@ class RegionAndVillageController extends Controller
             'latitude' => $validated['latitude'] ?? ($existing->latitude ?? null),
             'longitude' => $validated['longitude'] ?? ($existing->longitude ?? null),
             'address' => $validated['address'] ?? ($existing->address ?? null),
+            'image' => $image,
             'contact_phone' => $validated['contact_phone'] ?? ($existing->contact_phone ?? null),
             'contact_email' => $validated['contact_email'] ?? ($existing->contact_email ?? null),
             'status' => $status,

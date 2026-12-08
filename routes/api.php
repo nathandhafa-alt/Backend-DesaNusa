@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdminManagementController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComplaintAndNewsController;
 use App\Http\Controllers\Api\InvestmentPartnershipController;
+use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\RegionAndVillageController;
 use App\Http\Controllers\Api\TourismController;
@@ -12,6 +13,8 @@ use App\Http\Controllers\Api\UmkmController;
 use App\Http\Controllers\Api\VillagePotentialController;
 
 Route::get('/health', fn () => response()->json(['success' => true, 'message' => 'DESANUSA API is running']));
+Route::get('/media/{directory}/{filename}', [MediaController::class, 'show'])
+    ->where('filename', '[A-Fa-f0-9-]+\.jpg');
 
 // Auth
 Route::prefix('auth')->group(function () {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\ImageStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,8 +13,10 @@ use Illuminate\Validation\Rule;
 
 class TourismController extends Controller
 {
-    public function __construct(private readonly AccessScopeService $scopeService)
-    {
+    public function __construct(
+        private readonly AccessScopeService $scopeService,
+        private readonly ImageStorage $imageStorage
+    ) {
     }
 
     public function index(Request $request): JsonResponse
@@ -22,6 +25,8 @@ class TourismController extends Controller
             ->join('villages', 'tourism_destinations.village_id', '=', 'villages.id')
             ->leftJoin('tourism_categories', 'tourism_destinations.tourism_category_id', '=', 'tourism_categories.id')
             ->whereNull('tourism_destinations.deleted_at')
+            ->whereNull('villages.deleted_at')
+            ->where('villages.is_active', true)
             ->select(
                 'tourism_destinations.*',
                 'villages.name as village_name',
@@ -83,7 +88,10 @@ class TourismController extends Controller
             ->join('villages', 'tourism_destinations.village_id', '=', 'villages.id')
             ->leftJoin('tourism_categories', 'tourism_destinations.tourism_category_id', '=', 'tourism_categories.id')
             ->where('tourism_destinations.id', $id)
+            ->where('tourism_destinations.publication_status', 'published')
             ->whereNull('tourism_destinations.deleted_at')
+            ->whereNull('villages.deleted_at')
+            ->where('villages.is_active', true)
             ->select('tourism_destinations.*', 'villages.name as village_name', 'tourism_categories.name as category_name')
             ->first();
 
@@ -115,6 +123,7 @@ class TourismController extends Controller
             'village_id' => ['required', 'integer', 'exists:villages,id'],
             'tourism_category_id' => ['nullable', 'integer', 'exists:tourism_categories,id'],
             'name' => ['required', 'string', 'max:255'],
+            'image' => ['required', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'description' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -136,27 +145,40 @@ class TourismController extends Controller
         $publicationStatus = $this->scopeService->userHasPermission($user->id, 'regions.manage')
             ? ($validated['publication_status'] ?? 'draft')
             : 'review';
+        $validated['image'] = $this->imageStorage->storeJpegDataUrl($validated['image'], 'tourism');
         $now = now();
-        $id = DB::table('tourism_destinations')->insertGetId([
-            'village_id' => $validated['village_id'],
-            'tourism_category_id' => $validated['tourism_category_id'] ?? null,
-            'name' => $validated['name'],
-            'slug' => (Str::slug($validated['name']) ?: 'wisata').'-'.Str::lower(Str::random(6)),
-            'description' => $validated['description'] ?? null,
-            'address' => $validated['address'] ?? null,
-            'latitude' => $validated['latitude'] ?? null,
-            'longitude' => $validated['longitude'] ?? null,
-            'ticket_price' => $validated['ticket_price'] ?? null,
-            'operational_hours' => $validated['operational_hours'] ?? null,
-            'access_info' => $validated['access_info'] ?? null,
-            'homestay_info' => $validated['homestay_info'] ?? null,
-            'manager_name' => $validated['manager_name'] ?? null,
-            'manager_contact' => $validated['manager_contact'] ?? null,
-            'operation_status' => $validated['operation_status'] ?? 'active',
-            'publication_status' => $publicationStatus,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $id = DB::transaction(function () use ($validated, $publicationStatus, $now) {
+            $id = DB::table('tourism_destinations')->insertGetId([
+                'village_id' => $validated['village_id'],
+                'tourism_category_id' => $validated['tourism_category_id'] ?? null,
+                'name' => $validated['name'],
+                'slug' => (Str::slug($validated['name']) ?: 'wisata').'-'.Str::lower(Str::random(6)),
+                'image' => $validated['image'],
+                'description' => $validated['description'] ?? null,
+                'address' => $validated['address'] ?? null,
+                'latitude' => $validated['latitude'] ?? null,
+                'longitude' => $validated['longitude'] ?? null,
+                'ticket_price' => $validated['ticket_price'] ?? null,
+                'operational_hours' => $validated['operational_hours'] ?? null,
+                'access_info' => $validated['access_info'] ?? null,
+                'homestay_info' => $validated['homestay_info'] ?? null,
+                'manager_name' => $validated['manager_name'] ?? null,
+                'manager_contact' => $validated['manager_contact'] ?? null,
+                'operation_status' => $validated['operation_status'] ?? 'active',
+                'publication_status' => $publicationStatus,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            if ($publicationStatus === 'review') {
+                $this->notifySuperAdminsOfSubmission(
+                    (int) $validated['village_id'],
+                    $validated['name']
+                );
+            }
+
+            return $id;
+        });
 
         return response()->json([
             'success' => true,
@@ -181,6 +203,7 @@ class TourismController extends Controller
         $validated = $request->validate([
             'tourism_category_id' => ['nullable', 'integer', 'exists:tourism_categories,id'],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'image' => ['sometimes', 'nullable', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'description' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
             'ticket_price' => ['nullable', 'numeric', 'min:0'],
@@ -192,7 +215,13 @@ class TourismController extends Controller
         if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
             $validated['publication_status'] = 'review';
         }
+        if (isset($validated['image'])) {
+            $validated['image'] = $this->imageStorage->storeJpegDataUrl($validated['image'], 'tourism');
+        }
         DB::table('tourism_destinations')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));
+        if (($validated['publication_status'] ?? null) === 'review') {
+            $this->notifySuperAdminsOfSubmission((int) $existing->village_id, (string) ($validated['name'] ?? $existing->name));
+        }
 
         return response()->json([
             'success' => true,
@@ -254,5 +283,35 @@ class TourismController extends Controller
             'message' => 'Ulasan berhasil dikirim.',
             'data' => DB::table('tourism_reviews')->find($reviewId),
         ], 201);
+    }
+
+    private function notifySuperAdminsOfSubmission(int $villageId, string $destinationName): void
+    {
+        $villageName = (string) DB::table('villages')->where('id', $villageId)->value('name');
+        $userIds = DB::table('user_roles')
+            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+            ->join('users', 'users.id', '=', 'user_roles.user_id')
+            ->where('roles.name', 'super_admin')
+            ->where('users.is_active', true)
+            ->whereNull('users.deleted_at')
+            ->pluck('users.id');
+        $now = now();
+
+        foreach ($userIds as $userId) {
+            DB::table('notifications')->insert([
+                'id' => (string) Str::uuid(),
+                'type' => 'tourism_submission',
+                'notifiable_type' => \App\Models\User::class,
+                'notifiable_id' => $userId,
+                'data' => json_encode([
+                    'title' => 'Destinasi wisata menunggu persetujuan',
+                    'message' => sprintf('"%s" dari Desa %s menunggu persetujuan Super Admin.', $destinationName, $villageName),
+                    'link' => '/dashboard/persetujuan-konten',
+                ]),
+                'read_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
     }
 }

@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -43,6 +44,7 @@ class AdminCrudAuthorizationTest extends TestCase
         ]);
 
         app(\Database\Seeders\CentralJavaLegacyVillageCleanupSeeder::class)->run();
+        app(\Database\Seeders\CentralJavaLegacyVillageCleanupSeeder::class)->run();
 
         $this->assertDatabaseHas('villages', ['id' => $legacyId, 'is_active' => false]);
         $this->assertDatabaseHas('user_village_assignments', [
@@ -50,8 +52,9 @@ class AdminCrudAuthorizationTest extends TestCase
             'village_id' => $canonical->id,
         ]);
         $this->assertDatabaseHas('village_profiles', [
-            'village_id' => $canonical->id,
+            'village_id' => $legacyId,
             'history' => 'Riwayat desa yang harus dipertahankan.',
+            'status' => 'archived',
         ]);
     }
 
@@ -137,11 +140,26 @@ class AdminCrudAuthorizationTest extends TestCase
             'password' => 'password123',
             'role' => 'village_admin',
             'scope_type' => 'village',
-            'scope_id' => $villageId,
-            'village_id' => $villageId,
+            'scope_id' => $otherVillageId,
+            'village_id' => $otherVillageId,
         ])->assertCreated();
 
-        $this->assertDatabaseHas('users', ['email' => 'admin-desa-baru@example.test']);
+        $newAdmin = User::where('email', 'admin-desa-baru@example.test')->firstOrFail();
+        $this->assertTrue(Hash::check('password123', $newAdmin->password));
+        $this->assertDatabaseHas('user_village_assignments', [
+            'user_id' => $newAdmin->id,
+            'village_id' => $otherVillageId,
+        ]);
+        $this->postJson('/api/admin/users', [
+            'name' => 'Admin Desa Duplikat',
+            'email' => 'admin-desa-duplikat@example.test',
+            'password' => 'password123',
+            'role' => 'village_admin',
+            'scope_type' => 'village',
+            'scope_id' => $otherVillageId,
+            'village_id' => $otherVillageId,
+        ])->assertStatus(409);
+        $this->assertDatabaseMissing('users', ['email' => 'admin-desa-duplikat@example.test']);
     }
 
     public function test_village_admin_only_lists_villages_in_its_scope(): void
@@ -257,6 +275,9 @@ class AdminCrudAuthorizationTest extends TestCase
             'longitude' => 110.1234567,
             'status' => 'published',
         ]);
+        $this->getJson('/api/villages?search=Desa%20Baru&per_page=100')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $villageId]);
 
         $this->postJson('/api/admin/villages', array_merge($payload, [
             'code' => '3304090096',
@@ -267,12 +288,14 @@ class AdminCrudAuthorizationTest extends TestCase
     public function test_village_admin_can_publish_and_unpublish_own_profile(): void
     {
         $this->seed();
+        Storage::fake('public');
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
         $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         Sanctum::actingAs($villageAdmin);
 
         $this->putJson("/api/villages/{$villageId}/profile", [
             'name' => 'Nama Desa Diperbarui',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
             'address' => 'Jl. Baru No. 2',
             'latitude' => -7.25,
             'longitude' => 110.4,
@@ -287,6 +310,12 @@ class AdminCrudAuthorizationTest extends TestCase
             'longitude' => 110.4,
             'status' => 'published',
         ]);
+        $profileImage = DB::table('village_profiles')
+            ->where('village_id', $villageId)
+            ->where('status', 'published')
+            ->value('image');
+        $this->assertStringStartsWith('villages/', $profileImage);
+        Storage::disk('public')->assertExists($profileImage);
         $this->assertDatabaseHas('villages', ['id' => $villageId, 'name' => 'Nama Desa Diperbarui']);
         $this->getJson('/api/villages?search=Nama%20Desa%20Diperbarui&per_page=100')
             ->assertOk()
@@ -309,6 +338,24 @@ class AdminCrudAuthorizationTest extends TestCase
             ->assertJsonMissing(['id' => $villageId]);
     }
 
+    public function test_village_admin_cannot_submit_a_new_village(): void
+    {
+        $this->seed();
+        $admin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/admin/village-registration-requests', [
+            'province_id' => 1,
+            'regency_id' => 1,
+            'district_id' => 1,
+            'village_code' => '3304099999',
+            'village_name' => 'Desa Tidak Diizinkan',
+            'address' => 'Alamat',
+            'latitude' => -7.2,
+            'longitude' => 109.7,
+        ])->assertForbidden();
+        $this->assertDatabaseCount('village_registration_requests', 0);
+    }
+
     public function test_rejected_village_profile_draft_keeps_the_existing_published_profile(): void
     {
         $this->seed();
@@ -320,6 +367,12 @@ class AdminCrudAuthorizationTest extends TestCase
             ->where('status', 'published')
             ->first();
         $this->assertNotNull($published);
+        DB::table('village_profiles')->where('id', $published->id)->update([
+            'address' => 'Alamat lama',
+            'latitude' => -7.21,
+            'longitude' => 109.91,
+        ]);
+        $published = DB::table('village_profiles')->find($published->id);
 
         Sanctum::actingAs($villageAdmin);
         $this->putJson("/api/villages/{$villageId}/profile", [
@@ -350,27 +403,55 @@ class AdminCrudAuthorizationTest extends TestCase
         ]);
     }
 
-    public function test_province_admin_can_submit_scoped_content_for_review_but_cannot_manage_master_records(): void
+    public function test_destination_requires_a_photo_and_only_super_admin_can_approve_it(): void
     {
         $this->seed();
+        Storage::fake('public');
         $provinceAdmin = User::where('email', 'provinsi@desanusa.id')->firstOrFail();
         $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         Sanctum::actingAs($provinceAdmin);
 
         $this->postJson('/api/admin/villages', [])->assertForbidden();
         $this->postJson('/api/admin/users', [])->assertForbidden();
+        $this->postJson('/api/tourism', [
+            'village_id' => $villageId,
+            'name' => 'Destinasi tanpa foto',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['image']);
         $submission = $this->postJson('/api/tourism', [
             'village_id' => $villageId,
             'name' => 'Destinasi Provinsi',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
             'publication_status' => 'published',
         ])->assertCreated();
         $this->assertSame('review', $submission->json('data.publication_status'));
 
         $contentId = (int) $submission->json('data.id');
+        $imagePath = (string) $submission->json('data.image');
+        $this->assertStringStartsWith('tourism/', $imagePath);
+        Storage::disk('public')->assertExists($imagePath);
+        $this->assertDatabaseHas('tourism_destinations', [
+            'id' => $contentId,
+            'image' => $imagePath,
+        ]);
+        $this->getJson('/api/tourism')->assertJsonMissing(['id' => $contentId]);
+        $this->getJson("/api/tourism/{$contentId}")->assertNotFound();
+        Sanctum::actingAs(User::where('email', 'superadmin@desanusa.id')->firstOrFail());
+        $this->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'Destinasi wisata menunggu persetujuan']);
         $this->getJson('/api/admin/content-submissions')
             ->assertOk()
             ->assertJsonFragment(['id' => (string) $contentId, 'type' => 'destinasi']);
 
+        Sanctum::actingAs($provinceAdmin);
+        $this->patchJson("/api/admin/content-submissions/destinasi/{$contentId}", [
+            'decision' => 'approve',
+        ])->assertForbidden();
+        $this->getJson('/api/admin/content-submissions')
+            ->assertOk()
+            ->assertJsonMissing(['id' => (string) $contentId, 'type' => 'destinasi']);
+
+        Sanctum::actingAs(User::where('email', 'superadmin@desanusa.id')->firstOrFail());
         $this->patchJson("/api/admin/content-submissions/destinasi/{$contentId}", [
             'decision' => 'approve',
         ])->assertOk();
@@ -378,6 +459,10 @@ class AdminCrudAuthorizationTest extends TestCase
             'id' => $contentId,
             'publication_status' => 'published',
         ]);
+        $this->getJson('/api/tourism')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $contentId, 'image' => $imagePath]);
+        $this->get("/api/media/{$imagePath}")->assertOk();
 
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
         Sanctum::actingAs($villageAdmin);
