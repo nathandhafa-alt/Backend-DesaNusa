@@ -92,6 +92,8 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('permission:regions.manage');
     Route::post('/admin/village-registration-requests', [AdminManagementController::class, 'storeVillageRegistrationRequest'])
         ->middleware('permission:villages.manage');
+    Route::get('/admin/village-registration-requests', [AdminManagementController::class, 'villageRegistrationRequestsIndex'])
+        ->middleware('permission:villages.manage');
     Route::put('/admin/villages/{id}', [AdminManagementController::class, 'updateVillage'])
         ->middleware('permission:regions.manage');
     Route::delete('/admin/villages/{id}', [AdminManagementController::class, 'archiveVillage'])

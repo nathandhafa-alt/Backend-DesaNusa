@@ -13,6 +13,48 @@ class AdminCrudAuthorizationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_legacy_duplicate_village_is_merged_into_its_official_record(): void
+    {
+        $this->seed();
+        $admin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $canonical = DB::table('villages')->where('code', '3304162008')->firstOrFail();
+        $legacyId = DB::table('villages')->insertGetId([
+            'district_id' => $canonical->district_id,
+            'code' => '3304090006',
+            'name' => 'Desa Dieng Kulon',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('village_profiles')->insert([
+            'village_id' => $legacyId,
+            'history' => 'Riwayat desa yang harus dipertahankan.',
+            'status' => 'published',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('user_village_assignments')->insert([
+            'user_id' => $admin->id,
+            'village_id' => $legacyId,
+            'scope_type' => 'village',
+            'scope_id' => $legacyId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        app(\Database\Seeders\CentralJavaLegacyVillageCleanupSeeder::class)->run();
+
+        $this->assertDatabaseHas('villages', ['id' => $legacyId, 'is_active' => false]);
+        $this->assertDatabaseHas('user_village_assignments', [
+            'user_id' => $admin->id,
+            'village_id' => $canonical->id,
+        ]);
+        $this->assertDatabaseHas('village_profiles', [
+            'village_id' => $canonical->id,
+            'history' => 'Riwayat desa yang harus dipertahankan.',
+        ]);
+    }
+
     public function test_central_java_village_dataset_is_persisted_with_district_links(): void
     {
         $this->seed();
@@ -222,17 +264,11 @@ class AdminCrudAuthorizationTest extends TestCase
         ]))->assertUnprocessable();
     }
 
-    public function test_village_profile_edits_stay_draft_until_approved_and_preserve_published_profile(): void
+    public function test_village_admin_can_publish_and_unpublish_own_profile(): void
     {
         $this->seed();
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
         $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
-        $oldName = (string) DB::table('villages')->where('id', $villageId)->value('name');
-        $published = DB::table('village_profiles')
-            ->where('village_id', $villageId)
-            ->where('status', 'published')
-            ->first();
-        $this->assertNotNull($published);
         Sanctum::actingAs($villageAdmin);
 
         $this->putJson("/api/villages/{$villageId}/profile", [
@@ -243,47 +279,34 @@ class AdminCrudAuthorizationTest extends TestCase
             'status' => 'published',
         ])->assertOk();
 
-        $this->assertDatabaseHas('villages', ['id' => $villageId, 'name' => $oldName]);
-        $this->assertDatabaseHas('village_profiles', [
-            'id' => $published->id,
-            'address' => $published->address,
-            'status' => 'published',
-        ]);
         $this->assertDatabaseHas('village_profiles', [
             'village_id' => $villageId,
             'village_name' => 'Nama Desa Diperbarui',
             'address' => 'Jl. Baru No. 2',
             'latitude' => -7.25,
             'longitude' => 110.4,
-            'status' => 'draft',
-        ]);
-
-        Sanctum::actingAs(User::where('email', 'superadmin@desanusa.id')->firstOrFail());
-        $draftId = (int) DB::table('village_profiles')
-            ->where('village_id', $villageId)
-            ->where('status', 'draft')
-            ->value('id');
-        $this->patchJson("/api/admin/content-submissions/profil_desa/{$draftId}", [
-            'decision' => 'approve',
-        ])->assertOk();
-
-        $this->assertDatabaseHas('villages', [
-            'id' => $villageId,
-            'name' => 'Nama Desa Diperbarui',
-        ]);
-        $this->assertDatabaseHas('village_profiles', [
-            'id' => $draftId,
             'status' => 'published',
         ]);
-        $this->assertDatabaseHas('village_profiles', [
-            'id' => $published->id,
-            'status' => 'archived',
-        ]);
-        $this->getJson('/api/villages?search=Nama%20Desa%20Diperbarui&per_page=100')->assertOk()->assertJsonFragment([
-            'id' => $villageId,
+        $this->assertDatabaseHas('villages', ['id' => $villageId, 'name' => 'Nama Desa Diperbarui']);
+        $this->getJson('/api/villages?search=Nama%20Desa%20Diperbarui&per_page=100')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $villageId,
+                'name' => 'Nama Desa Diperbarui',
+                'address' => 'Jl. Baru No. 2',
+                'is_connected' => 1,
+            ]);
+
+        $this->putJson("/api/villages/{$villageId}/profile", [
             'name' => 'Nama Desa Diperbarui',
             'address' => 'Jl. Baru No. 2',
-        ]);
+            'latitude' => -7.25,
+            'longitude' => 110.4,
+            'status' => 'archived',
+        ])->assertOk();
+        $this->getJson('/api/villages?search=Nama%20Desa%20Diperbarui&per_page=100')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $villageId]);
     }
 
     public function test_rejected_village_profile_draft_keeps_the_existing_published_profile(): void

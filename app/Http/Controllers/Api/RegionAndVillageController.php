@@ -108,6 +108,9 @@ class RegionAndVillageController extends Controller
             ->where('villages.is_active', true)
             ->whereNotNull('profile.id')
             ->where('profile.status', 'published')
+            ->whereNotNull('profile.address')
+            ->whereNotNull('profile.latitude')
+            ->whereNotNull('profile.longitude')
             ->whereExists(function ($query) {
                 $query->selectRaw('1')
                     ->from('user_village_assignments as assignments')
@@ -210,7 +213,8 @@ class RegionAndVillageController extends Controller
             ->latest('id')
             ->first();
 
-        if (!$isConnected || !$profile) {
+        if (!$isConnected || !$profile || !$profile->address
+            || $profile->latitude === null || $profile->longitude === null) {
             return response()->json([
                 'success' => false,
                 'message' => 'Portal desa belum terbit atau belum memiliki akun admin aktif.',
@@ -263,9 +267,9 @@ class RegionAndVillageController extends Controller
             'area_hectares' => ['nullable', 'numeric', 'min:0'],
             'population_count' => ['nullable', 'integer', 'min:0'],
             'hamlet_count' => ['nullable', 'integer', 'min:0'],
-            'latitude' => ['nullable', 'required_with:longitude,address', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
-            'address' => ['nullable', 'required_with:latitude,longitude', 'string', 'max:2000'],
+            'latitude' => ['nullable', 'required_if:status,published', 'required_with:longitude,address', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_if:status,published', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
+            'address' => ['nullable', 'required_if:status,published', 'required_with:latitude,longitude', 'string', 'max:2000'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_email' => ['nullable', 'email', 'max:255'],
             'status' => ['required', 'string', Rule::in(['draft', 'published', 'archived'])],
@@ -292,7 +296,9 @@ class RegionAndVillageController extends Controller
         $canPublish = $isVillageAdmin
             || $this->scopeService->userHasPermission($user->id, 'regions.manage');
         $status = $canPublish ? $validated['status'] : 'draft';
-        $existing = $draft ?? ($canPublish ? $published : null);
+        $existing = $status === 'draft'
+            ? $draft
+            : ($draft ?? ($canPublish ? $published : null));
         $currentVillageName = DB::table('villages')->where('id', $villageId)->value('name');
 
         $payload = [
@@ -316,17 +322,20 @@ class RegionAndVillageController extends Controller
         ];
 
         [$profileId, $action] = DB::transaction(function () use ($existing, $payload, $status, $villageId, $now) {
-            if ($status === 'published') {
-                DB::table('villages')->where('id', $villageId)->update([
-                    'name' => $payload['village_name'],
-                    'updated_at' => $now,
-                ]);
+            if (in_array($status, ['published', 'archived'], true)) {
                 DB::table('village_profiles')
                     ->where('village_id', $villageId)
                     ->where('status', 'published')
                     ->whereNull('deleted_at')
                     ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))
                     ->update(['status' => 'archived', 'updated_at' => $now]);
+            }
+
+            if ($status === 'published') {
+                DB::table('villages')->where('id', $villageId)->update([
+                    'name' => $payload['village_name'],
+                    'updated_at' => $now,
+                ]);
             }
 
             if ($existing) {

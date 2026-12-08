@@ -31,6 +31,7 @@ class CentralJavaLegacyVillageCleanupSeeder extends Seeder
         'tourism_events',
         'umkms',
         'user_village_assignments',
+        'village_registration_requests',
         'village_facilities',
         'village_potentials',
         'village_profiles',

@@ -309,6 +309,39 @@ class AdminManagementController extends Controller
         ], 201);
     }
 
+    public function villageRegistrationRequestsIndex(Request $request): JsonResponse
+    {
+        $actorId = (int) $request->user()->id;
+        if (!$this->isVillageAdmin($actorId)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya admin desa yang dapat melihat pengajuan desa.',
+            ], 403);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Riwayat pengajuan desa.',
+            'data' => DB::table('village_registration_requests as requests')
+                ->join('provinces', 'provinces.id', '=', 'requests.province_id')
+                ->join('regencies', 'regencies.id', '=', 'requests.regency_id')
+                ->join('districts', 'districts.id', '=', 'requests.district_id')
+                ->where('requests.user_id', $actorId)
+                ->orderByDesc('requests.created_at')
+                ->get([
+                    'requests.id',
+                    'requests.village_code',
+                    'requests.village_name',
+                    'requests.status',
+                    'requests.review_notes',
+                    'requests.created_at',
+                    'provinces.name as province_name',
+                    'regencies.name as regency_name',
+                    'districts.name as district_name',
+                ]),
+        ]);
+    }
+
     private function reviewVillageRegistrationRequest(Request $request, int $id): JsonResponse
     {
         if (!$this->isSuperAdmin((int) $request->user()->id)) {
@@ -390,6 +423,12 @@ class AdminManagementController extends Controller
                     'updated_at' => $now,
                 ]);
             }
+
+            DB::table('village_profiles')
+                ->where('village_id', $villageId)
+                ->where('status', 'published')
+                ->whereNull('deleted_at')
+                ->update(['status' => 'archived', 'updated_at' => $now]);
 
             $profile = DB::table('village_profiles')
                 ->where('village_id', $villageId)
