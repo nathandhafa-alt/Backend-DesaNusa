@@ -13,6 +13,26 @@ class AdminCrudAuthorizationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_central_java_village_dataset_is_persisted_with_district_links(): void
+    {
+        $this->seed();
+        $dataset = json_decode(
+            file_get_contents(database_path('seeders/data/central_java_villages.json')),
+            true,
+            flags: JSON_THROW_ON_ERROR
+        );
+        $codes = array_column($dataset['villages'], 'code');
+        $linkedVillages = DB::table('villages')
+            ->join('districts', 'villages.district_id', '=', 'districts.id')
+            ->whereIn('villages.code', $codes)
+            ->count();
+
+        $this->assertCount(8563, $codes);
+        $this->assertSame(count($codes), $linkedVillages);
+        $this->assertDatabaseHas('villages', ['code' => '3304092008', 'name' => 'Kendaga']);
+        $this->assertDatabaseHas('districts', ['code' => '3304160', 'name' => 'Batur']);
+    }
+
     public function test_village_admin_can_create_staff_only_in_its_scope_and_super_admin_can_create_admins(): void
     {
         $this->seed();
@@ -23,7 +43,7 @@ class AdminCrudAuthorizationTest extends TestCase
         ])->assertNotFound();
 
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
-        $villageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         $districtId = (int) DB::table('villages')->where('id', $villageId)->value('district_id');
         $otherVillageId = DB::table('villages')->insertGetId([
             'district_id' => $districtId,
@@ -86,7 +106,7 @@ class AdminCrudAuthorizationTest extends TestCase
     {
         $this->seed();
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
-        $assignedVillageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $assignedVillageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         $districtId = (int) DB::table('villages')->where('id', $assignedVillageId)->value('district_id');
         DB::table('villages')->insert([
             'district_id' => $districtId,
@@ -125,7 +145,7 @@ class AdminCrudAuthorizationTest extends TestCase
     {
         $this->seed();
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
-        $villageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         $districtId = (int) DB::table('villages')->where('id', $villageId)->value('district_id');
         $otherVillageId = DB::table('villages')->insertGetId([
             'district_id' => $districtId,
@@ -206,7 +226,7 @@ class AdminCrudAuthorizationTest extends TestCase
     {
         $this->seed();
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
-        $villageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         $oldName = (string) DB::table('villages')->where('id', $villageId)->value('name');
         $published = DB::table('village_profiles')
             ->where('village_id', $villageId)
@@ -259,7 +279,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'id' => $published->id,
             'status' => 'archived',
         ]);
-        $this->getJson('/api/villages')->assertOk()->assertJsonFragment([
+        $this->getJson('/api/villages?search=Nama%20Desa%20Diperbarui&per_page=100')->assertOk()->assertJsonFragment([
             'id' => $villageId,
             'name' => 'Nama Desa Diperbarui',
             'address' => 'Jl. Baru No. 2',
@@ -270,7 +290,7 @@ class AdminCrudAuthorizationTest extends TestCase
     {
         $this->seed();
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
-        $villageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         $oldName = (string) DB::table('villages')->where('id', $villageId)->value('name');
         $published = DB::table('village_profiles')
             ->where('village_id', $villageId)
@@ -300,7 +320,7 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->assertDatabaseHas('villages', ['id' => $villageId, 'name' => $oldName]);
         $this->assertDatabaseHas('village_profiles', ['id' => $published->id, 'status' => 'published']);
         $this->assertDatabaseHas('village_profiles', ['id' => $draftId, 'status' => 'archived']);
-        $this->getJson('/api/villages')->assertOk()->assertJsonFragment([
+        $this->getJson('/api/villages?search='.urlencode($oldName).'&per_page=100')->assertOk()->assertJsonFragment([
             'id' => $villageId,
             'name' => $oldName,
             'address' => $published->address,
@@ -311,7 +331,7 @@ class AdminCrudAuthorizationTest extends TestCase
     {
         $this->seed();
         $provinceAdmin = User::where('email', 'provinsi@desanusa.id')->firstOrFail();
-        $villageId = (int) DB::table('villages')->where('code', '3304090006')->value('id');
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
         Sanctum::actingAs($provinceAdmin);
 
         $this->postJson('/api/admin/villages', [])->assertForbidden();

@@ -34,27 +34,27 @@ class RegionAndUserSeeder extends Seeder
         $regId = DB::table('regencies')->where('code', '3304')->value('id');
 
         DB::table('districts')->updateOrInsert(
-            ['code' => '3304090'],
+            ['code' => '3304160'],
             [
                 'regency_id' => $regId,
-                'name' => 'Kecamatan Batur',
+                'name' => 'Batur',
                 'created_at' => $now,
                 'updated_at' => $now,
             ]
         );
-        $distId = DB::table('districts')->where('code', '3304090')->value('id');
+        $distId = DB::table('districts')->where('code', '3304160')->value('id');
 
         DB::table('villages')->updateOrInsert(
-            ['code' => '3304090006'],
+            ['code' => '3304162008'],
             [
                 'district_id' => $distId,
-                'name' => 'Desa Dieng Kulon',
+                'name' => 'Dieng Kulon',
                 'is_active' => true,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]
         );
-        $villageId = DB::table('villages')->where('code', '3304090006')->value('id');
+        $villageId = DB::table('villages')->where('code', '3304162008')->value('id');
 
         DB::table('village_profiles')->updateOrInsert(
             ['village_id' => $villageId],

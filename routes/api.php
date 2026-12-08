@@ -28,6 +28,7 @@ Route::prefix('auth')->group(function () {
 Route::get('/provinces', [RegionAndVillageController::class, 'provinces']);
 Route::get('/regencies', [RegionAndVillageController::class, 'regencies']);
 Route::get('/districts', [RegionAndVillageController::class, 'districts']);
+Route::get('/village-catalog', [RegionAndVillageController::class, 'villageCatalog']);
 Route::get('/villages', [RegionAndVillageController::class, 'villages']);
 Route::get('/villages/{villageId}/profile', [RegionAndVillageController::class, 'showVillageProfile']);
 Route::get('/tourism-categories', [TourismController::class, 'categories']);
@@ -89,6 +90,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // Master Desa & Audit Log (Super Admin)
     Route::post('/admin/villages', [AdminManagementController::class, 'storeVillage'])
         ->middleware('permission:regions.manage');
+    Route::post('/admin/village-registration-requests', [AdminManagementController::class, 'storeVillageRegistrationRequest'])
+        ->middleware('permission:villages.manage');
     Route::put('/admin/villages/{id}', [AdminManagementController::class, 'updateVillage'])
         ->middleware('permission:regions.manage');
     Route::delete('/admin/villages/{id}', [AdminManagementController::class, 'archiveVillage'])

@@ -10,7 +10,10 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             RolePermissionSeeder::class,
+            CentralJavaRegionsSeeder::class,
             RegionAndUserSeeder::class,
+            CentralJavaVillageSeeder::class,
+            CentralJavaLegacyVillageCleanupSeeder::class,
         ]);
     }
 }

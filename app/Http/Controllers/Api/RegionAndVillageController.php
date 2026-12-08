@@ -58,6 +58,35 @@ class RegionAndVillageController extends Controller
         ]);
     }
 
+    public function villageCatalog(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'district_id' => ['required', 'integer', 'exists:districts,id'],
+        ]);
+        $villageAdminRoleId = DB::table('roles')->where('name', 'village_admin')->value('id');
+        $connectedVillageIds = DB::table('user_village_assignments')
+            ->join('users', 'users.id', '=', 'user_village_assignments.user_id')
+            ->join('user_roles', 'user_roles.user_id', '=', 'users.id')
+            ->where('user_roles.role_id', $villageAdminRoleId)
+            ->where('users.is_active', true)
+            ->whereNotNull('user_village_assignments.village_id')
+            ->select('user_village_assignments.village_id');
+
+        $villages = DB::table('villages')
+            ->where('district_id', $validated['district_id'])
+            ->whereNull('deleted_at')
+            ->where('is_active', true)
+            ->whereNotIn('id', $connectedVillageIds)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar desa yang belum memiliki admin.',
+            'data' => $villages,
+        ]);
+    }
+
     public function villages(Request $request): JsonResponse
     {
         $latestPublishedProfiles = DB::table('village_profiles')
@@ -77,11 +106,24 @@ class RegionAndVillageController extends Controller
             ->leftJoin('village_profiles as profile', 'profile.id', '=', 'latest_profiles.id')
             ->whereNull('villages.deleted_at')
             ->where('villages.is_active', true)
+            ->whereNotNull('profile.id')
+            ->where('profile.status', 'published')
+            ->whereExists(function ($query) {
+                $query->selectRaw('1')
+                    ->from('user_village_assignments as assignments')
+                    ->join('users', 'users.id', '=', 'assignments.user_id')
+                    ->join('user_roles', 'user_roles.user_id', '=', 'users.id')
+                    ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+                    ->whereColumn('assignments.village_id', 'villages.id')
+                    ->where('roles.name', 'village_admin')
+                    ->where('users.is_active', true);
+            })
             ->select(
                 'villages.id',
                 'villages.code',
                 'villages.name',
                 'villages.is_active',
+                DB::raw('1 as is_connected'),
                 'districts.id as district_id',
                 'districts.name as district_name',
                 'regencies.id as regency_id',
@@ -131,12 +173,21 @@ class RegionAndVillageController extends Controller
 
     public function showVillageProfile(int $villageId): JsonResponse
     {
+        $villageAdminRoleId = DB::table('roles')->where('name', 'village_admin')->value('id');
+        $isConnected = DB::table('user_village_assignments')
+            ->join('users', 'users.id', '=', 'user_village_assignments.user_id')
+            ->join('user_roles', 'user_roles.user_id', '=', 'users.id')
+            ->where('user_roles.role_id', $villageAdminRoleId)
+            ->where('user_village_assignments.village_id', $villageId)
+            ->where('users.is_active', true)
+            ->exists();
         $village = DB::table('villages')
             ->join('districts', 'villages.district_id', '=', 'districts.id')
             ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
             ->join('provinces', 'regencies.province_id', '=', 'provinces.id')
             ->where('villages.id', $villageId)
             ->whereNull('villages.deleted_at')
+            ->where('villages.is_active', true)
             ->select(
                 'villages.*',
                 'districts.name as district_name',
@@ -158,6 +209,13 @@ class RegionAndVillageController extends Controller
             ->whereNull('deleted_at')
             ->latest('id')
             ->first();
+
+        if (!$isConnected || !$profile) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Portal desa belum terbit atau belum memiliki akun admin aktif.',
+            ], 404);
+        }
 
         $facilities = DB::table('village_facilities')
             ->where('village_id', $villageId)
@@ -226,7 +284,13 @@ class RegionAndVillageController extends Controller
             ->whereNull('deleted_at')
             ->latest('id')
             ->first();
-        $canPublish = $this->scopeService->userHasPermission($user->id, 'regions.manage');
+        $isVillageAdmin = DB::table('user_roles')
+            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+            ->where('user_roles.user_id', $user->id)
+            ->where('roles.name', 'village_admin')
+            ->exists();
+        $canPublish = $isVillageAdmin
+            || $this->scopeService->userHasPermission($user->id, 'regions.manage');
         $status = $canPublish ? $validated['status'] : 'draft';
         $existing = $draft ?? ($canPublish ? $published : null);
         $currentVillageName = DB::table('villages')->where('id', $villageId)->value('name');
