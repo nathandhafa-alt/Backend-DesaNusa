@@ -81,6 +81,10 @@ class RegionAndVillageController extends Controller
             ->whereNull('deleted_at')
             ->where('is_active', true)
             ->whereNotIn('id', $connectedVillageIds)
+            ->whereNotIn('id', DB::table('village_registration_requests')
+                ->where('status', 'pending')
+                ->whereNotNull('village_id')
+                ->select('village_id'))
             ->orderBy('name')
             ->get(['id', 'code', 'name']);
 

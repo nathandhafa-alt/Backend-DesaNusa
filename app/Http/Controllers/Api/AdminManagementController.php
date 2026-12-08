@@ -70,15 +70,15 @@ class AdminManagementController extends Controller
 
         if ($isSuperAdmin) {
             $villageRequests = DB::table('village_registration_requests as requests')
-                ->join('users', 'users.id', '=', 'requests.user_id')
+                ->leftJoin('users', 'users.id', '=', 'requests.user_id')
                 ->join('provinces', 'provinces.id', '=', 'requests.province_id')
                 ->join('regencies', 'regencies.id', '=', 'requests.regency_id')
                 ->join('districts', 'districts.id', '=', 'requests.district_id')
                 ->where('requests.status', 'pending')
                 ->select(
                     'requests.*',
-                    'users.name as requester_name',
-                    'users.email as requester_email',
+                    DB::raw('COALESCE(requests.requester_name, users.name) as requester_name_display'),
+                    DB::raw('COALESCE(requests.requester_email, users.email) as requester_email_display'),
                     'provinces.name as province_name',
                     'regencies.name as regency_name',
                     'districts.name as district_name'
@@ -87,15 +87,18 @@ class AdminManagementController extends Controller
                 ->get();
 
             foreach ($villageRequests as $villageRequest) {
+                $requestContent = (array) $villageRequest;
+                $requestContent['requester_name'] = $villageRequest->requester_name_display;
+                $requestContent['requester_email'] = $villageRequest->requester_email_display;
                 $submissions[] = [
                     'id' => (string) $villageRequest->id,
                     'type' => 'pendaftaran_desa',
                     'title' => (string) $villageRequest->village_name,
                     'village_name' => (string) $villageRequest->village_name,
-                    'village_id' => 0,
+                    'village_id' => (int) ($villageRequest->village_id ?? 0),
                     'status' => (string) $villageRequest->status,
                     'created_at' => $villageRequest->created_at,
-                    'content' => $villageRequest,
+                    'content' => $requestContent,
                 ];
             }
         }
@@ -225,144 +228,202 @@ class AdminManagementController extends Controller
 
     public function storeVillageRegistrationRequest(Request $request): JsonResponse
     {
-        $actorId = (int) $request->user()->id;
-        if (!$this->isSuperAdmin($actorId)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Admin Desa tidak dapat menambahkan atau mengajukan desa baru. Hubungi Super Admin.',
-            ], 403);
-        }
-
+        $request->merge([
+            'requester_email' => strtolower(trim((string) $request->input('requester_email'))),
+        ]);
         $validated = $request->validate([
-            'province_id' => ['required', 'integer', 'exists:provinces,id'],
-            'regency_id' => ['required', 'integer', 'exists:regencies,id'],
-            'district_id' => ['required', 'integer', 'exists:districts,id'],
-            'village_code' => ['required', 'string', 'max:25'],
-            'village_name' => ['required', 'string', 'max:255'],
+            'village_id' => ['required', 'integer', 'exists:villages,id'],
+            'requester_name' => ['required', 'string', 'max:255'],
+            'requester_email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'requester_phone' => ['nullable', 'string', 'max:30'],
+            'representative_position' => ['required', 'string', 'max:100'],
             'address' => ['required', 'string', 'max:2000'],
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
-            'contact_phone' => ['nullable', 'string', 'max:30'],
-            'contact_email' => ['nullable', 'email', 'max:255'],
-            'history' => ['nullable', 'string'],
-            'vision' => ['nullable', 'string'],
-            'mission' => ['nullable', 'string'],
-            'area_hectares' => ['nullable', 'numeric', 'min:0'],
-            'population_count' => ['nullable', 'integer', 'min:0'],
-            'hamlet_count' => ['nullable', 'integer', 'min:0'],
+            'maps_url' => ['required', 'url', 'max:2048'],
         ]);
 
-        $regionMatches = DB::table('districts')
+        if (!$this->isGoogleMapsUrl($validated['maps_url'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gunakan tautan lokasi dari Google Maps.',
+                'errors' => ['maps_url' => ['Tautan Google Maps wajib diisi dengan URL yang valid.']],
+            ], 422);
+        }
+        $mapCoordinates = $this->googleMapsCoordinates($validated['maps_url']);
+        if ($mapCoordinates
+            && (abs($mapCoordinates['latitude'] - (float) $validated['latitude']) > 0.0001
+                || abs($mapCoordinates['longitude'] - (float) $validated['longitude']) > 0.0001)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Koordinat harus sesuai dengan pin pada tautan Google Maps.',
+                'errors' => ['maps_url' => ['Tautan dan koordinat lokasi tidak cocok.']],
+            ], 422);
+        }
+
+        $village = DB::table('villages')
+            ->join('districts', 'villages.district_id', '=', 'districts.id')
             ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
-            ->where('districts.id', $validated['district_id'])
-            ->where('regencies.id', $validated['regency_id'])
-            ->where('regencies.province_id', $validated['province_id'])
-            ->exists();
-        if (!$regionMatches) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Kecamatan harus berada di kabupaten/kota dan provinsi yang dipilih.',
-                'errors' => ['district_id' => ['Kombinasi wilayah tidak sesuai.']],
-            ], 422);
-        }
+            ->join('provinces', 'regencies.province_id', '=', 'provinces.id')
+            ->where('villages.id', $validated['village_id'])
+            ->where('provinces.name', 'Jawa Tengah')
+            ->where('villages.is_active', true)
+            ->whereNull('villages.deleted_at')
+            ->select(
+                'villages.id',
+                'villages.code',
+                'villages.name',
+                'villages.district_id',
+                'districts.regency_id',
+                'regencies.province_id'
+            )
+            ->first();
 
-        $districtCode = (string) DB::table('districts')
-            ->where('id', $validated['district_id'])
-            ->value('code');
-        if (!preg_match('/^\d{10}$/', $validated['village_code'])
-            || substr($validated['village_code'], 0, 6) !== substr($districtCode, 0, 6)) {
+        if (!$village) {
             return response()->json([
                 'success' => false,
-                'message' => 'Kode desa harus berupa kode wilayah 10 digit yang sesuai dengan kecamatan.',
-                'errors' => ['village_code' => ['Kode desa tidak cocok dengan kecamatan yang dipilih.']],
-            ], 422);
-        }
-
-        $existingVillage = DB::table('villages')->where('code', $validated['village_code'])->first();
-        if ($existingVillage && (int) $existingVillage->district_id !== (int) $validated['district_id']) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Kode desa sudah terdaftar pada kecamatan yang berbeda.',
-            ], 409);
-        }
-        if ($existingVillage && $this->villageHasAdmin((int) $existingVillage->id)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Desa ini sudah terhubung dengan akun admin.',
-            ], 409);
-        }
-        if (DB::table('village_registration_requests')
-            ->where('village_code', $validated['village_code'])
-            ->where('status', 'pending')
-            ->exists()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Pengajuan untuk desa ini sedang menunggu persetujuan.',
-            ], 409);
+                'message' => 'Desa tidak ditemukan atau sudah tidak aktif.',
+            ], 404);
         }
 
         $now = now();
-        $id = DB::table('village_registration_requests')->insertGetId([
-            'user_id' => $actorId,
-            'province_id' => $validated['province_id'],
-            'regency_id' => $validated['regency_id'],
-            'district_id' => $validated['district_id'],
-            'village_code' => $validated['village_code'],
-            'village_name' => $validated['village_name'],
-            'address' => $validated['address'],
-            'latitude' => $validated['latitude'],
-            'longitude' => $validated['longitude'],
-            'contact_phone' => $validated['contact_phone'] ?? null,
-            'contact_email' => $validated['contact_email'] ?? null,
-            'history' => $validated['history'] ?? null,
-            'vision' => $validated['vision'] ?? null,
-            'mission' => $validated['mission'] ?? null,
-            'area_hectares' => $validated['area_hectares'] ?? null,
-            'population_count' => $validated['population_count'] ?? null,
-            'hamlet_count' => $validated['hamlet_count'] ?? null,
-            'status' => 'pending',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        try {
+            $requestId = DB::transaction(function () use ($validated, $village, $now) {
+                $lockedVillage = DB::table('villages')
+                    ->where('id', $village->id)
+                    ->lockForUpdate()
+                    ->first();
+                if (!$lockedVillage || !$lockedVillage->is_active || $lockedVillage->deleted_at) {
+                    throw new \DomainException('Desa tidak ditemukan atau sudah tidak aktif.');
+                }
+                if ($this->villageHasAdmin((int) $lockedVillage->id)) {
+                    throw new \DomainException('Desa ini sudah memiliki akun admin.');
+                }
+                if (DB::table('village_registration_requests')
+                    ->where('village_id', $lockedVillage->id)
+                    ->where('status', 'pending')
+                    ->exists()) {
+                    throw new \DomainException('Pengajuan untuk desa ini sedang menunggu persetujuan.');
+                }
+                if (DB::table('village_registration_requests')
+                    ->where('requester_email', $validated['requester_email'])
+                    ->where('status', 'pending')
+                    ->exists()) {
+                    throw new \DomainException('Email ini sudah digunakan pada pengajuan lain yang masih menunggu.');
+                }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Pengajuan desa berhasil dikirim ke Super Admin.',
-            'data' => DB::table('village_registration_requests')->find($id),
-        ], 201);
-    }
+                $id = DB::table('village_registration_requests')->insertGetId([
+                'user_id' => null,
+                'province_id' => $village->province_id,
+                'regency_id' => $village->regency_id,
+                'district_id' => $village->district_id,
+                'village_id' => $village->id,
+                'village_code' => $village->code,
+                'village_name' => $village->name,
+                'requester_name' => trim($validated['requester_name']),
+                'requester_email' => strtolower(trim($validated['requester_email'])),
+                'requester_phone' => $validated['requester_phone'] ?? null,
+                'representative_position' => trim($validated['representative_position']),
+                'address' => trim($validated['address']),
+                'latitude' => $validated['latitude'],
+                'longitude' => $validated['longitude'],
+                'maps_url' => trim($validated['maps_url']),
+                'contact_phone' => $validated['requester_phone'] ?? null,
+                'contact_email' => strtolower(trim($validated['requester_email'])),
+                'status' => 'pending',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
 
-    public function villageRegistrationRequestsIndex(Request $request): JsonResponse
-    {
-        $actorId = (int) $request->user()->id;
-        if (!$this->isVillageAdmin($actorId)) {
+                $superAdminIds = DB::table('user_roles')
+                    ->join('roles', 'user_roles.role_id', '=', 'roles.id')
+                    ->join('users', 'users.id', '=', 'user_roles.user_id')
+                    ->where('roles.name', 'super_admin')
+                    ->where('users.is_active', true)
+                    ->pluck('users.id');
+
+                foreach ($superAdminIds as $adminId) {
+                    DB::table('notifications')->insert([
+                        'id' => (string) Str::uuid(),
+                        'type' => 'village_registration_request',
+                        'notifiable_type' => \App\Models\User::class,
+                        'notifiable_id' => $adminId,
+                        'data' => json_encode([
+                            'title' => 'Pengajuan akun desa baru',
+                            'message' => $village->name.' mengajukan akun admin desa.',
+                            'link' => '/dashboard/persetujuan-konten',
+                        ]),
+                        'read_at' => null,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+
+                return $id;
+            });
+        } catch (\DomainException $exception) {
             return response()->json([
                 'success' => false,
-                'message' => 'Hanya admin desa yang dapat melihat pengajuan desa.',
-            ], 403);
+                'message' => $exception->getMessage(),
+            ], 409);
         }
 
         return response()->json([
             'success' => true,
-            'message' => 'Riwayat pengajuan desa.',
-            'data' => DB::table('village_registration_requests as requests')
-                ->join('provinces', 'provinces.id', '=', 'requests.province_id')
-                ->join('regencies', 'regencies.id', '=', 'requests.regency_id')
-                ->join('districts', 'districts.id', '=', 'requests.district_id')
-                ->where('requests.user_id', $actorId)
-                ->orderByDesc('requests.created_at')
-                ->get([
-                    'requests.id',
-                    'requests.village_code',
-                    'requests.village_name',
-                    'requests.status',
-                    'requests.review_notes',
-                    'requests.created_at',
-                    'provinces.name as province_name',
-                    'regencies.name as regency_name',
-                    'districts.name as district_name',
-                ]),
-        ]);
+            'message' => 'Pengajuan berhasil dikirim. Super Admin akan memeriksa data dan menghubungi perwakilan desa.',
+            'data' => [
+                'id' => $requestId,
+                'village_name' => $village->name,
+                'status' => 'pending',
+            ],
+        ], 201);
+    }
+
+    private function isGoogleMapsUrl(string $url): bool
+    {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        if ($scheme !== 'https') {
+            return false;
+        }
+
+        if (in_array($host, ['maps.app.goo.gl', 'goo.gl'], true)) {
+            return true;
+        }
+
+        return preg_match('/(^|\.)google\.(com|co\.[a-z]{2})$/', $host) === 1
+            && str_starts_with($path, '/maps');
+    }
+
+    private function googleMapsCoordinates(string $url): ?array
+    {
+        $candidates = [];
+        if (preg_match('/@(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/', $url, $match)
+            || preg_match('/!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/', $url, $match)) {
+            $candidates[] = $match[1].','.$match[2];
+        }
+
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        foreach (['q', 'query', 'll', 'center'] as $key) {
+            if (isset($query[$key]) && is_string($query[$key])) {
+                $candidates[] = $query[$key];
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            if (!preg_match('/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/', $candidate, $match)) {
+                continue;
+            }
+            $latitude = (float) $match[1];
+            $longitude = (float) $match[2];
+            if (abs($latitude) <= 90 && abs($longitude) <= 180) {
+                return ['latitude' => $latitude, 'longitude' => $longitude];
+            }
+        }
+
+        return null;
     }
 
     private function reviewVillageRegistrationRequest(Request $request, int $id): JsonResponse
@@ -406,101 +467,162 @@ class AdminManagementController extends Controller
         }
 
         try {
-            $villageId = DB::transaction(function () use ($registration, $request, $id, $now) {
-            $village = DB::table('villages')->where('code', $registration->village_code)->first();
-            if ($village) {
-                if ((int) $village->district_id !== (int) $registration->district_id
-                    || mb_strtolower(trim($village->name)) !== mb_strtolower(trim($registration->village_name))) {
-                    throw new \DomainException('Data desa tidak cocok dengan kode dan kecamatan pada master wilayah.');
+            $temporaryPassword = null;
+            $villageId = DB::transaction(function () use (
+                $registration,
+                $request,
+                $id,
+                $now,
+                &$temporaryPassword
+            ) {
+                $isPublicRequest = !empty($registration->village_id)
+                    && !empty($registration->requester_email);
+                $accountUserId = $registration->user_id ? (int) $registration->user_id : null;
+
+                if ($isPublicRequest) {
+                    $village = DB::table('villages')
+                        ->where('id', $registration->village_id)
+                        ->lockForUpdate()
+                        ->first();
+                    if (!$village
+                        || $village->code !== $registration->village_code
+                        || (int) $village->district_id !== (int) $registration->district_id) {
+                        throw new \DomainException('Data desa pada pengajuan sudah tidak cocok dengan daftar wilayah.');
+                    }
+                    if ($this->villageHasAdmin((int) $village->id)) {
+                        throw new \DomainException('Desa sudah terhubung dengan akun admin lain.');
+                    }
+                    if (DB::table('users')->where('email', $registration->requester_email)->exists()) {
+                        throw new \DomainException('Email pengaju sudah digunakan akun lain. Minta perwakilan mengajukan dengan email berbeda.');
+                    }
+
+                    $temporaryPassword = Str::random(20);
+                    $accountUserId = DB::table('users')->insertGetId([
+                        'name' => $registration->requester_name,
+                        'email' => $registration->requester_email,
+                        'phone' => $registration->requester_phone,
+                        'password' => Hash::make($temporaryPassword),
+                        'must_change_password' => true,
+                        'is_active' => true,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    $villageAdminRoleId = DB::table('roles')
+                        ->where('name', 'village_admin')
+                        ->value('id');
+                    DB::table('user_roles')->insert([
+                        'user_id' => $accountUserId,
+                        'role_id' => $villageAdminRoleId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+
+                    $villageId = (int) $village->id;
+                    DB::table('villages')->where('id', $villageId)->update([
+                        'is_active' => true,
+                        'deleted_at' => null,
+                        'updated_at' => $now,
+                    ]);
+                } else {
+                    if (!$accountUserId) {
+                        throw new \DomainException('Pengajuan lama tidak memiliki akun pengaju yang valid.');
+                    }
+
+                    $village = DB::table('villages')->where('code', $registration->village_code)->first();
+                    if ($village) {
+                        if ((int) $village->district_id !== (int) $registration->district_id
+                            || mb_strtolower(trim($village->name)) !== mb_strtolower(trim($registration->village_name))) {
+                            throw new \DomainException('Data desa tidak cocok dengan kode dan kecamatan pada master wilayah.');
+                        }
+                        if ($this->villageHasAdmin((int) $village->id)) {
+                            throw new \DomainException('Desa sudah terhubung dengan akun admin lain.');
+                        }
+                        $villageId = (int) $village->id;
+                        DB::table('villages')->where('id', $villageId)->update([
+                            'is_active' => true,
+                            'deleted_at' => null,
+                            'updated_at' => $now,
+                        ]);
+                    } else {
+                        $villageId = DB::table('villages')->insertGetId([
+                            'district_id' => $registration->district_id,
+                            'code' => $registration->village_code,
+                            'name' => $registration->village_name,
+                            'is_active' => true,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    }
                 }
-                if ($this->villageHasAdmin((int) $village->id)) {
-                    throw new \DomainException('Desa sudah terhubung dengan akun admin lain.');
+
+                if (!DB::table('user_village_assignments')
+                    ->where('user_id', $accountUserId)
+                    ->where('village_id', $villageId)
+                    ->exists()) {
+                    DB::table('user_village_assignments')->insert([
+                        'user_id' => $accountUserId,
+                        'village_id' => $villageId,
+                        'scope_type' => 'village',
+                        'scope_id' => $villageId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
                 }
-                $villageId = (int) $village->id;
-                DB::table('villages')->where('id', $villageId)->update([
-                    'is_active' => true,
-                    'deleted_at' => null,
-                    'updated_at' => $now,
-                ]);
-            } else {
-                $villageId = DB::table('villages')->insertGetId([
-                    'district_id' => $registration->district_id,
-                    'code' => $registration->village_code,
-                    'name' => $registration->village_name,
-                    'is_active' => true,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-            }
 
-            if (!DB::table('user_village_assignments')
-                ->where('user_id', $registration->user_id)
-                ->where('village_id', $villageId)
-                ->exists()) {
-                DB::table('user_village_assignments')->insert([
-                    'user_id' => $registration->user_id,
+                DB::table('village_profiles')
+                    ->where('village_id', $villageId)
+                    ->where('status', 'published')
+                    ->whereNull('deleted_at')
+                    ->update(['status' => 'archived', 'updated_at' => $now]);
+
+                $profile = DB::table('village_profiles')
+                    ->where('village_id', $villageId)
+                    ->where('status', 'draft')
+                    ->whereNull('deleted_at')
+                    ->latest('id')
+                    ->first();
+                $profileFields = [
+                    'village_name' => $registration->village_name,
+                    'history' => $registration->history ?? null,
+                    'vision' => $registration->vision ?? null,
+                    'mission' => $registration->mission ?? null,
+                    'area_hectares' => $registration->area_hectares ?? null,
+                    'population_count' => $registration->population_count ?? null,
+                    'hamlet_count' => $registration->hamlet_count ?? null,
+                    'address' => $registration->address,
+                    'latitude' => $registration->latitude,
+                    'longitude' => $registration->longitude,
+                    'contact_phone' => $registration->contact_phone ?? $registration->requester_phone,
+                    'contact_email' => $registration->contact_email ?? $registration->requester_email,
+                    'status' => 'draft',
+                    'updated_at' => $now,
+                ];
+                if ($profile) {
+                    DB::table('village_profiles')->where('id', $profile->id)->update($profileFields);
+                } else {
+                    DB::table('village_profiles')->insert(array_merge($profileFields, [
+                        'village_id' => $villageId,
+                        'created_at' => $now,
+                    ]));
+                }
+
+                DB::table('village_registration_requests')->where('id', $id)->update([
+                    'status' => 'approved',
+                    'reviewed_by' => $request->user()->id,
                     'village_id' => $villageId,
-                    'scope_type' => 'village',
-                    'scope_id' => $villageId,
-                    'created_at' => $now,
+                    'review_notes' => null,
                     'updated_at' => $now,
                 ]);
-            }
-
-            DB::table('village_profiles')
-                ->where('village_id', $villageId)
-                ->where('status', 'published')
-                ->whereNull('deleted_at')
-                ->update(['status' => 'archived', 'updated_at' => $now]);
-
-            $profile = DB::table('village_profiles')
-                ->where('village_id', $villageId)
-                ->where('status', 'draft')
-                ->whereNull('deleted_at')
-                ->latest('id')
-                ->first();
-            $profileFields = [
-                'village_name' => $registration->village_name,
-                'history' => $registration->history,
-                'vision' => $registration->vision,
-                'mission' => $registration->mission,
-                'area_hectares' => $registration->area_hectares,
-                'population_count' => $registration->population_count,
-                'hamlet_count' => $registration->hamlet_count,
-                'address' => $registration->address,
-                'latitude' => $registration->latitude,
-                'longitude' => $registration->longitude,
-                'contact_phone' => $registration->contact_phone,
-                'contact_email' => $registration->contact_email,
-                'status' => 'draft',
-                'updated_at' => $now,
-            ];
-            if ($profile) {
-                DB::table('village_profiles')->where('id', $profile->id)->update($profileFields);
-            } else {
-                DB::table('village_profiles')->insert(array_merge($profileFields, [
-                    'village_id' => $villageId,
-                    'created_at' => $now,
-                ]));
-            }
-
-            DB::table('village_registration_requests')->where('id', $id)->update([
-                'status' => 'approved',
-                'reviewed_by' => $request->user()->id,
-                'village_id' => $villageId,
-                'review_notes' => null,
-                'updated_at' => $now,
-            ]);
-            $this->scopeService->logAudit(
-                (int) $request->user()->id,
-                'village.registration.approved',
-                'villages',
-                $villageId,
-                null,
-                ['request_id' => $id, 'admin_user_id' => (int) $registration->user_id],
-                $request->ip(),
-                $request->userAgent()
-            );
+                $this->scopeService->logAudit(
+                    (int) $request->user()->id,
+                    'village.registration.approved',
+                    'villages',
+                    $villageId,
+                    null,
+                    ['request_id' => $id, 'admin_user_id' => $accountUserId],
+                    $request->ip(),
+                    $request->userAgent()
+                );
 
                 return $villageId;
             });
@@ -517,6 +639,12 @@ class AdminManagementController extends Controller
             'data' => [
                 'request' => DB::table('village_registration_requests')->find($id),
                 'village_id' => $villageId,
+                ...($temporaryPassword ? [
+                    'account' => [
+                        'email' => $registration->requester_email,
+                        'temporary_password' => $temporaryPassword,
+                    ],
+                ] : []),
             ],
         ]);
     }

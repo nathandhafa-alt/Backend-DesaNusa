@@ -104,6 +104,7 @@ class AuthController extends Controller
                     'email' => $userModel->email,
                     'phone' => $userModel->phone,
                     'is_active' => (bool) $userModel->is_active,
+                    'must_change_password' => (bool) $userModel->must_change_password,
                 ],
                 'roles' => $authPayload['roles'],
                 'permissions' => $authPayload['permissions'],
@@ -150,6 +151,7 @@ class AuthController extends Controller
                     'email' => $userModel->email,
                     'phone' => $userModel->phone,
                     'is_active' => (bool) $userModel->is_active,
+                    'must_change_password' => (bool) $userModel->must_change_password,
                 ],
                 'roles' => $authPayload['roles'],
                 'permissions' => $authPayload['permissions'],
@@ -173,11 +175,46 @@ class AuthController extends Controller
                     'email' => $user->email,
                     'phone' => $user->phone,
                     'is_active' => (bool) $user->is_active,
+                    'must_change_password' => (bool) $user->must_change_password,
                 ],
                 'roles' => $authPayload['roles'],
                 'permissions' => $authPayload['permissions'],
                 'assignments' => $authPayload['assignments'],
             ],
+        ]);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+        $user = $request->user();
+
+        if (!Hash::check($validated['current_password'], $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kata sandi saat ini tidak sesuai.',
+            ], 422);
+        }
+
+        if (Hash::check($validated['new_password'], $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+            ], 422);
+        }
+
+        DB::table('users')->where('id', $user->id)->update([
+            'password' => Hash::make($validated['new_password']),
+            'must_change_password' => false,
+            'updated_at' => now(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil diubah.',
         ]);
     }
 

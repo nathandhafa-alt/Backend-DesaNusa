@@ -549,22 +549,127 @@ class AdminCrudAuthorizationTest extends TestCase
             ->assertJsonMissing(['id' => $villageId]);
     }
 
-    public function test_village_admin_cannot_submit_a_new_village(): void
+    public function test_public_village_application_requires_a_maps_link_and_rejects_connected_villages(): void
     {
         $this->seed();
         $admin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
-        Sanctum::actingAs($admin);
-        $this->postJson('/api/admin/village-registration-requests', [
-            'province_id' => 1,
-            'regency_id' => 1,
-            'district_id' => 1,
-            'village_code' => '3304099999',
-            'village_name' => 'Desa Tidak Diizinkan',
-            'address' => 'Alamat',
-            'latitude' => -7.2,
-            'longitude' => 109.7,
-        ])->assertForbidden();
+        $connectedVillageId = (int) DB::table('user_village_assignments')
+            ->where('user_id', $admin->id)
+            ->where('scope_type', 'village')
+            ->value('village_id');
+
+        $this->postJson('/api/village-registration-requests', [
+            'village_id' => $connectedVillageId,
+            'requester_name' => 'Perwakilan Desa',
+            'representative_position' => 'Kepala Desa',
+            'requester_email' => 'perwakilan@example.test',
+            'address' => 'Alamat kantor desa',
+            'latitude' => -7.25,
+            'longitude' => 110.4,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['maps_url']);
+
+        $this->postJson('/api/village-registration-requests', [
+            'village_id' => $connectedVillageId,
+            'requester_name' => 'Perwakilan Desa',
+            'representative_position' => 'Kepala Desa',
+            'requester_email' => 'perwakilan@example.test',
+            'address' => 'Alamat kantor desa',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.25%2C110.4',
+            'latitude' => -7.25,
+            'longitude' => 110.4,
+        ])->assertStatus(409);
+
         $this->assertDatabaseCount('village_registration_requests', 0);
+    }
+
+    public function test_super_admin_approval_creates_village_account_and_requires_password_change(): void
+    {
+        $this->seed();
+        $district = DB::table('districts')->firstOrFail();
+        $now = now();
+        $villageId = DB::table('villages')->insertGetId([
+            'district_id' => $district->id,
+            'code' => '9900000001',
+            'name' => 'Desa Pengajuan Uji',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $applicationData = [
+            'village_id' => $villageId,
+            'requester_name' => 'Kepala Desa Uji',
+            'representative_position' => 'Kepala Desa',
+            'requester_email' => 'kepala-uji@example.test',
+            'requester_phone' => '08123456789',
+            'address' => 'Kantor Desa Pengajuan Uji',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.25%2C110.4',
+            'latitude' => -7.25,
+            'longitude' => 110.4,
+        ];
+        $this->postJson('/api/village-registration-requests', [
+            ...$applicationData,
+            'longitude' => 110.5,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['maps_url']);
+
+        $request = $this->postJson('/api/village-registration-requests', $applicationData)->assertCreated()
+            ->assertJsonPath('data.village_name', 'Desa Pengajuan Uji');
+        $requestId = (int) $request->json('data.id');
+        $this->postJson('/api/village-registration-requests', $applicationData)->assertStatus(409);
+
+        $superAdminId = (int) DB::table('user_roles')
+            ->join('roles', 'roles.id', '=', 'user_roles.role_id')
+            ->where('roles.name', 'super_admin')
+            ->value('user_roles.user_id');
+        $this->assertDatabaseHas('notifications', [
+            'type' => 'village_registration_request',
+            'notifiable_id' => $superAdminId,
+        ]);
+        Sanctum::actingAs(User::findOrFail($superAdminId));
+        $this->getJson('/api/admin/content-submissions')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => (string) $requestId,
+                'type' => 'pendaftaran_desa',
+                'title' => 'Desa Pengajuan Uji',
+            ])
+            ->assertJsonFragment([
+                'requester_name' => 'Kepala Desa Uji',
+                'requester_email' => 'kepala-uji@example.test',
+                'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.25%2C110.4',
+            ]);
+        $this->getJson("/api/village-catalog?district_id={$district->id}")
+            ->assertOk()
+            ->assertJsonMissing(['id' => $villageId]);
+
+        $approval = $this->patchJson("/api/admin/content-submissions/pendaftaran_desa/{$requestId}", [
+            'decision' => 'approve',
+        ])->assertOk()
+            ->assertJsonPath('data.request.status', 'approved')
+            ->assertJsonPath('data.account.email', 'kepala-uji@example.test');
+
+        $temporaryPassword = (string) $approval->json('data.account.temporary_password');
+        $this->assertNotEmpty($temporaryPassword);
+        $villageAdmin = User::where('email', 'kepala-uji@example.test')->firstOrFail();
+        $this->assertTrue((bool) $villageAdmin->must_change_password);
+        $this->assertDatabaseHas('user_village_assignments', [
+            'user_id' => $villageAdmin->id,
+            'village_id' => $villageId,
+            'scope_type' => 'village',
+        ]);
+        $this->postJson('/api/auth/login', [
+            'email' => $villageAdmin->email,
+            'password' => $temporaryPassword,
+        ])->assertOk()->assertJsonPath('data.user.must_change_password', true);
+
+        Sanctum::actingAs($villageAdmin);
+        $this->postJson('/api/auth/password', [
+            'current_password' => $temporaryPassword,
+            'new_password' => 'secure-village-password',
+            'new_password_confirmation' => 'secure-village-password',
+        ])->assertOk()->assertJsonPath('success', true);
+        $villageAdmin->refresh();
+        $this->assertFalse((bool) $villageAdmin->must_change_password);
+        $this->assertTrue(Hash::check('secure-village-password', $villageAdmin->password));
     }
 
     public function test_rejected_village_profile_draft_keeps_the_existing_published_profile(): void
