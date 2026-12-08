@@ -28,7 +28,26 @@ class TourismController extends Controller
             ->whereNull('villages.deleted_at')
             ->where('villages.is_active', true)
             ->select(
-                'tourism_destinations.*',
+                'tourism_destinations.id',
+                'tourism_destinations.village_id',
+                'tourism_destinations.tourism_category_id',
+                'tourism_destinations.name',
+                'tourism_destinations.slug',
+                'tourism_destinations.image',
+                'tourism_destinations.description',
+                'tourism_destinations.address',
+                'tourism_destinations.latitude',
+                'tourism_destinations.longitude',
+                'tourism_destinations.ticket_price',
+                'tourism_destinations.operational_hours',
+                'tourism_destinations.access_info',
+                'tourism_destinations.homestay_info',
+                'tourism_destinations.manager_name',
+                'tourism_destinations.manager_contact',
+                'tourism_destinations.operation_status',
+                'tourism_destinations.publication_status',
+                'tourism_destinations.created_at',
+                'tourism_destinations.updated_at',
                 'villages.name as village_name',
                 'tourism_categories.name as category_name'
             );
@@ -92,7 +111,30 @@ class TourismController extends Controller
             ->whereNull('tourism_destinations.deleted_at')
             ->whereNull('villages.deleted_at')
             ->where('villages.is_active', true)
-            ->select('tourism_destinations.*', 'villages.name as village_name', 'tourism_categories.name as category_name')
+            ->select(
+                'tourism_destinations.id',
+                'tourism_destinations.village_id',
+                'tourism_destinations.tourism_category_id',
+                'tourism_destinations.name',
+                'tourism_destinations.slug',
+                'tourism_destinations.image',
+                'tourism_destinations.description',
+                'tourism_destinations.address',
+                'tourism_destinations.latitude',
+                'tourism_destinations.longitude',
+                'tourism_destinations.ticket_price',
+                'tourism_destinations.operational_hours',
+                'tourism_destinations.access_info',
+                'tourism_destinations.homestay_info',
+                'tourism_destinations.manager_name',
+                'tourism_destinations.manager_contact',
+                'tourism_destinations.operation_status',
+                'tourism_destinations.publication_status',
+                'tourism_destinations.created_at',
+                'tourism_destinations.updated_at',
+                'villages.name as village_name',
+                'tourism_categories.name as category_name'
+            )
             ->first();
 
         if (!$destination) {
@@ -124,6 +166,7 @@ class TourismController extends Controller
             'tourism_category_id' => ['nullable', 'integer', 'exists:tourism_categories,id'],
             'name' => ['required', 'string', 'max:255'],
             'image' => ['required', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
+            'submission_note' => ['nullable', 'string', 'max:2000'],
             'description' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -154,6 +197,7 @@ class TourismController extends Controller
                 'name' => $validated['name'],
                 'slug' => (Str::slug($validated['name']) ?: 'wisata').'-'.Str::lower(Str::random(6)),
                 'image' => $validated['image'],
+                'submission_note' => $validated['submission_note'] ?? null,
                 'description' => $validated['description'] ?? null,
                 'address' => $validated['address'] ?? null,
                 'latitude' => $validated['latitude'] ?? null,
@@ -173,7 +217,8 @@ class TourismController extends Controller
             if ($publicationStatus === 'review') {
                 $this->notifySuperAdminsOfSubmission(
                     (int) $validated['village_id'],
-                    $validated['name']
+                    $validated['name'],
+                    $validated['submission_note'] ?? null
                 );
             }
 
@@ -285,7 +330,11 @@ class TourismController extends Controller
         ], 201);
     }
 
-    private function notifySuperAdminsOfSubmission(int $villageId, string $destinationName): void
+    private function notifySuperAdminsOfSubmission(
+        int $villageId,
+        string $destinationName,
+        ?string $submissionNote = null
+    ): void
     {
         $villageName = (string) DB::table('villages')->where('id', $villageId)->value('name');
         $userIds = DB::table('user_roles')
@@ -305,7 +354,12 @@ class TourismController extends Controller
                 'notifiable_id' => $userId,
                 'data' => json_encode([
                     'title' => 'Destinasi wisata menunggu persetujuan',
-                    'message' => sprintf('"%s" dari Desa %s menunggu persetujuan Super Admin.', $destinationName, $villageName),
+                    'message' => sprintf(
+                        '"%s" dari Desa %s menunggu persetujuan Super Admin.%s',
+                        $destinationName,
+                        $villageName,
+                        $submissionNote ? ' Pesan: '.$submissionNote : ''
+                    ),
                     'link' => '/dashboard/persetujuan-konten',
                 ]),
                 'read_at' => null,

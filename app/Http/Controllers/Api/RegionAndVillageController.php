@@ -277,7 +277,7 @@ class RegionAndVillageController extends Controller
             'address' => ['nullable', 'required_if:status,published', 'required_with:latitude,longitude', 'string', 'max:2000'],
             'image' => ['nullable', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
-            'contact_email' => ['nullable', 'email', 'max:255'],
+            'contact_email' => ['nullable', 'required_if:status,published', 'email', 'max:255'],
             'status' => ['required', 'string', Rule::in(['draft', 'published', 'archived'])],
         ]);
 

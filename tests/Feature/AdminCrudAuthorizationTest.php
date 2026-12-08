@@ -78,6 +78,75 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->assertDatabaseHas('districts', ['code' => '3304160', 'name' => 'Batur']);
     }
 
+    public function test_super_admin_can_load_content_submissions_without_permission_pivot_mapping(): void
+    {
+        $this->seed();
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        $roleId = DB::table('roles')->where('name', 'super_admin')->value('id');
+        $permissionId = DB::table('permissions')->where('name', 'content.review')->value('id');
+        DB::table('role_permissions')
+            ->where('role_id', $roleId)
+            ->where('permission_id', $permissionId)
+            ->delete();
+
+        Sanctum::actingAs($superAdmin);
+        $this->getJson('/api/admin/content-submissions')->assertOk();
+    }
+
+    public function test_super_admin_requires_public_email_without_creating_admin_accounts(): void
+    {
+        $this->seed();
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        $region = DB::table('districts')
+            ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
+            ->where('districts.code', '3304160')
+            ->select('districts.id as district_id', 'regencies.id as regency_id', 'regencies.province_id')
+            ->firstOrFail();
+        Sanctum::actingAs($superAdmin);
+
+        $payload = [
+            'province_id' => $region->province_id,
+            'regency_id' => $region->regency_id,
+            'district_id' => $region->district_id,
+            'code' => '3399999001',
+            'name' => 'Desa Baru',
+            'area_hectares' => 12,
+            'population_count' => 100,
+            'hamlet_count' => 2,
+            'latitude' => -7.2,
+            'longitude' => 109.9,
+            'address' => 'Alamat Desa Baru',
+            'contact_email' => 'kontak-desa-baru@example.test',
+        ];
+
+        $response = $this->postJson('/api/admin/villages', $payload)->assertCreated();
+        $villageId = (int) $response->json('data.id');
+        $this->assertDatabaseHas('village_profiles', [
+            'village_id' => $villageId,
+            'contact_email' => 'kontak-desa-baru@example.test',
+            'status' => 'published',
+        ]);
+        $this->assertDatabaseMissing('user_village_assignments', ['village_id' => $villageId]);
+
+        $this->postJson('/api/admin/villages', array_merge($payload, [
+            'code' => '3399999002',
+            'name' => 'Desa Tanpa Email',
+            'contact_email' => null,
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['contact_email']);
+        $this->assertDatabaseMissing('villages', ['code' => '3399999002']);
+
+        $this->postJson('/api/admin/villages', array_merge($payload, [
+            'code' => '3399999003',
+            'admin_email' => 'admin-via-desa@example.test',
+            'admin_password' => 'kata-sandi-aman',
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['admin_email', 'admin_password']);
+        $this->assertDatabaseMissing('users', ['email' => 'admin-via-desa@example.test']);
+    }
+
     public function test_village_admin_can_create_staff_only_in_its_scope_and_super_admin_can_create_admins(): void
     {
         $this->seed();
@@ -256,6 +325,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'hamlet_count' => 4,
             'address' => 'Jl. Desa No. 1',
             'contact_phone' => '08123456789',
+            'contact_email' => 'kontak@desaprofil.example',
             'vision' => 'Desa maju dan mandiri',
         ];
         $this->postJson('/api/admin/villages', $payload)
@@ -297,6 +367,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'name' => 'Nama Desa Diperbarui',
             'image' => 'data:image/jpeg;base64,ZmFrZQ==',
             'address' => 'Jl. Baru No. 2',
+            'contact_email' => 'kontak@desabaru.example',
             'latitude' => -7.25,
             'longitude' => 110.4,
             'status' => 'published',
@@ -421,6 +492,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'village_id' => $villageId,
             'name' => 'Destinasi Provinsi',
             'image' => 'data:image/jpeg;base64,ZmFrZQ==',
+            'submission_note' => 'Mohon verifikasi alamat destinasi ini.',
             'publication_status' => 'published',
         ])->assertCreated();
         $this->assertSame('review', $submission->json('data.publication_status'));
@@ -432,18 +504,33 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->assertDatabaseHas('tourism_destinations', [
             'id' => $contentId,
             'image' => $imagePath,
+            'submission_note' => 'Mohon verifikasi alamat destinasi ini.',
         ]);
         $this->getJson('/api/tourism')->assertJsonMissing(['id' => $contentId]);
         $this->getJson("/api/tourism/{$contentId}")->assertNotFound();
         Sanctum::actingAs(User::where('email', 'superadmin@desanusa.id')->firstOrFail());
         $this->getJson('/api/notifications')
             ->assertOk()
-            ->assertJsonFragment(['title' => 'Destinasi wisata menunggu persetujuan']);
+            ->assertJsonFragment([
+                'title' => 'Destinasi wisata menunggu persetujuan',
+                'message' => '"Destinasi Provinsi" dari Desa Dieng Kulon menunggu persetujuan Super Admin. Pesan: Mohon verifikasi alamat destinasi ini.',
+            ]);
         $this->getJson('/api/admin/content-submissions')
             ->assertOk()
-            ->assertJsonFragment(['id' => (string) $contentId, 'type' => 'destinasi']);
-
+            ->assertJsonFragment([
+                'id' => (string) $contentId,
+                'type' => 'destinasi',
+                'submission_note' => 'Mohon verifikasi alamat destinasi ini.',
+            ]);
+        $this->getJson('/api/admin/tourism?all_status=1&per_page=100')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $contentId, 'publication_status' => 'review'])
+            ->assertJsonMissing(['submission_note' => 'Mohon verifikasi alamat destinasi ini.']);
         Sanctum::actingAs($provinceAdmin);
+        $this->getJson('/api/tourism?all_status=1')
+            ->assertOk()
+            ->assertJsonMissing(['submission_note' => 'Mohon verifikasi alamat destinasi ini.']);
+
         $this->patchJson("/api/admin/content-submissions/destinasi/{$contentId}", [
             'decision' => 'approve',
         ])->assertForbidden();
@@ -461,7 +548,8 @@ class AdminCrudAuthorizationTest extends TestCase
         ]);
         $this->getJson('/api/tourism')
             ->assertOk()
-            ->assertJsonFragment(['id' => $contentId, 'image' => $imagePath]);
+            ->assertJsonFragment(['id' => $contentId, 'image' => $imagePath])
+            ->assertJsonMissing(['submission_note' => 'Mohon verifikasi alamat destinasi ini.']);
         $this->get("/api/media/{$imagePath}")->assertOk();
 
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();

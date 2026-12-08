@@ -1009,7 +1009,9 @@ class AdminManagementController extends Controller
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'address' => ['required', 'string', 'max:2000'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
-            'contact_email' => ['nullable', 'email', 'max:255'],
+            'contact_email' => ['required', 'email', 'max:255'],
+            'admin_email' => ['prohibited'],
+            'admin_password' => ['prohibited'],
         ]);
 
         $regionMatches = DB::table('districts')
@@ -1089,7 +1091,9 @@ class AdminManagementController extends Controller
             'longitude' => ['nullable', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
             'address' => ['sometimes', 'required', 'string', 'max:2000'],
             'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
-            'contact_email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'contact_email' => ['sometimes', 'required', 'email', 'max:255'],
+            'admin_email' => ['prohibited'],
+            'admin_password' => ['prohibited'],
         ]);
 
         $districtId = (int) ($validated['district_id'] ?? $existing->district_id);
@@ -1111,7 +1115,16 @@ class AdminManagementController extends Controller
         }
 
         $villageFields = array_intersect_key($validated, array_flip(['name', 'is_active', 'district_id']));
-        $profileFields = array_diff_key($validated, array_flip(['name', 'is_active', 'district_id', 'province_id', 'regency_id']));
+        $profileFields = array_diff_key(
+            $validated,
+            array_flip([
+                'name',
+                'is_active',
+                'district_id',
+                'province_id',
+                'regency_id',
+            ])
+        );
         if (isset($validated['name'])) {
             $profileFields['village_name'] = $validated['name'];
         }
