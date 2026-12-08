@@ -14,6 +14,146 @@ class AdminCrudAuthorizationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_umkm_owner_submission_requires_a_photo_and_waits_for_village_approval(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+
+        $owner = User::where('email', 'umkm@desanusa.id')->firstOrFail();
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('user_village_assignments')
+            ->where('user_id', $owner->id)
+            ->where('scope_type', 'village')
+            ->value('village_id');
+        $otherVillageId = (int) DB::table('villages')->where('id', '!=', $villageId)->value('id');
+        $photo = 'data:image/jpeg;base64,ZmFrZQ==';
+        DB::table('users')->where('id', $owner->id)->update([
+            'password' => Hash::make('seller-test-password'),
+            'updated_at' => now(),
+        ]);
+        $login = $this->postJson('/api/auth/login', [
+            'email' => $owner->email,
+            'password' => 'seller-test-password',
+        ])->assertOk();
+        $this->withToken($login->json('data.token'))
+            ->getJson('/api/umkms?include_unverified=1')
+            ->assertOk();
+
+        DB::table('umkms')->insert([
+            'village_id' => $villageId,
+            'owner_id' => $villageAdmin->id,
+            'name' => 'Data UMKM milik akun lain',
+            'slug' => 'data-umkm-milik-akun-lain',
+            'verification_status' => 'pending',
+            'status' => 'draft',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/umkms', [
+            'village_id' => $villageId,
+            'name' => 'UMKM Tanpa Foto',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['image']);
+
+        $this->postJson('/api/umkms', [
+            'village_id' => $otherVillageId,
+            'name' => 'UMKM Desa Lain',
+            'image' => $photo,
+        ])->assertForbidden();
+
+        $submitted = $this->postJson('/api/umkms', [
+            'village_id' => $villageId,
+            'name' => 'Keripik Dieng',
+            'image' => $photo,
+            'description' => 'Keripik lokal.',
+        ])->assertCreated()
+            ->assertJsonPath('data.verification_status', 'pending')
+            ->assertJsonPath('data.status', 'draft');
+        $umkmId = (int) $submitted->json('data.id');
+        $imagePath = $submitted->json('data.image');
+        Storage::disk('public')->assertExists($imagePath);
+        $this->get('/api/media/'.$imagePath)->assertOk();
+
+        $productResponse = $this->postJson('/api/umkms/'.$umkmId.'/products', [
+            'name' => 'Keripik Singkong',
+            'description' => 'Keripik buatan sendiri.',
+            'price' => 15000,
+            'unit' => 'bungkus',
+            'image' => $photo,
+        ])->assertCreated();
+        $productId = (int) $productResponse->json('data.id');
+        $productImagePath = $productResponse->json('data.image');
+        Storage::disk('public')->assertExists($productImagePath);
+        $this->getJson('/api/products')->assertOk()->assertJsonMissing(['id' => $productId]);
+
+        $this->getJson('/api/umkms?include_unverified=1')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $umkmId])
+            ->assertJsonMissing(['name' => 'Data UMKM milik akun lain']);
+        $this->getJson('/api/umkms/'.$umkmId.'/products?include_unavailable=1')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $productId, 'image' => $productImagePath]);
+        $this->getJson('/api/umkms')->assertOk()->assertJsonMissing(['id' => $umkmId]);
+        $this->getJson('/api/umkms/'.$umkmId)->assertNotFound();
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $villageAdmin->id,
+            'type' => 'umkm_submitted',
+        ]);
+
+        Sanctum::actingAs($villageAdmin);
+        $this->getJson('/api/admin/umkms?include_unverified=1')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $umkmId]);
+        $this->postJson('/api/umkms/'.$umkmId.'/verify', [
+            'verification_status' => 'verified',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('umkms', [
+            'id' => $umkmId,
+            'image' => $imagePath,
+            'verification_status' => 'verified',
+            'status' => 'published',
+        ]);
+        $this->getJson('/api/umkms')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $umkmId, 'image' => $imagePath]);
+        $this->getJson('/api/umkms/'.$umkmId)->assertOk();
+        $this->getJson('/api/products')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $productId, 'image' => $productImagePath]);
+        $this->get('/api/media/'.$productImagePath)->assertOk();
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $owner->id,
+            'type' => 'umkm_reviewed',
+        ]);
+
+        Sanctum::actingAs($owner);
+        $rejectedSubmission = $this->postJson('/api/umkms', [
+            'village_id' => $villageId,
+            'name' => 'Produk Perlu Perbaikan',
+            'image' => $photo,
+        ])->assertCreated();
+        $rejectedId = (int) $rejectedSubmission->json('data.id');
+
+        Sanctum::actingAs($villageAdmin);
+        $this->postJson('/api/umkms/'.$rejectedId.'/verify', [
+            'verification_status' => 'rejected',
+            'notes' => 'Foto kurang jelas.',
+        ])->assertOk();
+        $this->assertDatabaseHas('umkms', [
+            'id' => $rejectedId,
+            'verification_status' => 'rejected',
+            'status' => 'draft',
+        ]);
+        $this->getJson('/api/umkms')->assertOk()->assertJsonMissing(['id' => $rejectedId]);
+        $this->assertDatabaseHas('umkm_verifications', [
+            'umkm_id' => $rejectedId,
+            'status' => 'rejected',
+            'notes' => 'Foto kurang jelas.',
+        ]);
+    }
+
     public function test_legacy_duplicate_village_is_merged_into_its_official_record(): void
     {
         $this->seed();

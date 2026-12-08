@@ -11,7 +11,7 @@ class ImageStorage
 {
     public function storeJpegDataUrl(string $dataUrl, string $directory): string
     {
-        if (!in_array($directory, ['tourism', 'villages'], true)
+        if (!in_array($directory, ['tourism', 'villages', 'umkm', 'products'], true)
             || !preg_match('/\Adata:image\/jpeg;base64,([A-Za-z0-9+\/]+={0,2})\z/', $dataUrl, $matches)) {
             throw ValidationException::withMessages([
                 'image' => ['Foto harus berupa gambar JPEG yang valid.'],

@@ -43,6 +43,7 @@ Route::get('/potentials/{id}', [VillagePotentialController::class, 'show']);
 
 Route::get('/umkms', [UmkmController::class, 'index']);
 Route::get('/umkms/{id}', [UmkmController::class, 'show']);
+Route::get('/products', [UmkmController::class, 'productsIndex']);
 
 Route::get('/tourism', [TourismController::class, 'index']);
 Route::get('/tourism/{id}', [TourismController::class, 'show']);
@@ -122,8 +123,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/umkms/{id}', [UmkmController::class, 'update']);
     Route::delete('/umkms/{id}', [UmkmController::class, 'destroy'])->middleware('permission:umkm.verify');
     Route::post('/umkms/{id}/verify', [UmkmController::class, 'verify'])->middleware('permission:umkm.verify');
+    Route::get('/umkms/{umkmId}/products', [UmkmController::class, 'productsForUmkm']);
     Route::post('/umkms/{umkmId}/products', [UmkmController::class, 'storeProduct']);
     Route::put('/products/{productId}', [UmkmController::class, 'updateProduct']);
+    Route::delete('/products/{productId}', [UmkmController::class, 'destroyProduct']);
 
     // Pariwisata CRUD & Ulasan
     Route::post('/tourism', [TourismController::class, 'store'])->middleware('permission:tourism.manage');
