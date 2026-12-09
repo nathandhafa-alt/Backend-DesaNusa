@@ -21,6 +21,10 @@ Laravel is a web application framework with expressive, elegant syntax. We belie
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Persistent media uploads
+
+Destination photos uploaded by village admins are stored on Laravel's `public` filesystem disk and served by the `/api/media` endpoint. On Railway, attach a persistent volume to the API service; the app uses `RAILWAY_VOLUME_MOUNT_PATH` as the media root automatically. For other hosts, set `PUBLIC_MEDIA_ROOT` to a persistent directory. Existing database records whose media files are already missing must have their photos uploaded again.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
