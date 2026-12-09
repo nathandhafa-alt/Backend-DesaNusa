@@ -225,7 +225,7 @@ class UmkmController extends Controller
         $slug = (Str::slug($validated['name']) ?: 'umkm').'-'.Str::lower(Str::random(6));
         $imagePath = $this->imageStorage->storeJpegDataUrl($validated['image'], 'umkm');
 
-        $id = DB::transaction(function () use ($validated, $user, $now, $slug, $imagePath, $villageId) {
+        $id = DB::transaction(function () use ($validated, $user, $now, $slug, $imagePath, $villageId, $request) {
             $id = DB::table('umkms')->insertGetId([
                 'village_id' => $villageId,
                 'owner_id' => $user->id,
@@ -246,6 +246,16 @@ class UmkmController extends Controller
                 'updated_at' => $now,
             ]);
             $this->notifyVillageAdminsOfSubmission($villageId, $id, $validated['name']);
+            $this->scopeService->logAudit(
+                (int) $user->id,
+                'umkm.submitted',
+                'umkms',
+                $id,
+                null,
+                (array) DB::table('umkms')->find($id),
+                $request->ip(),
+                $request->userAgent()
+            );
 
             return $id;
         });
@@ -298,30 +308,52 @@ class UmkmController extends Controller
 
         $now = now();
         $imagePath = $this->imageStorage->storeJpegDataUrl($validated['image'], 'umkm');
-        $id = DB::table('umkms')->insertGetId([
-            'village_id' => $villageId,
-            'owner_id' => $validated['owner_id'] ?? null,
-            'umkm_category_id' => $validated['umkm_category_id'] ?? null,
-            'name' => $validated['name'],
-            'slug' => (Str::slug($validated['name']) ?: 'umkm').'-'.Str::lower(Str::random(6)),
-            'description' => $validated['description'] ?? null,
-            'image' => $imagePath,
-            'address' => $validated['address'] ?? null,
-            'latitude' => $validated['latitude'] ?? null,
-            'longitude' => $validated['longitude'] ?? null,
-            'contact_phone' => $validated['contact_phone'] ?? null,
-            'contact_whatsapp' => $validated['contact_whatsapp'] ?? null,
-            'external_link' => $validated['external_link'] ?? null,
-            'verification_status' => 'pending',
-            'status' => 'draft',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-        $this->notifyVillageAdminsOfSubmission($villageId, $id, $validated['name']);
+        $id = DB::transaction(function () use ($validated, $user, $villageId, $imagePath, $now, $request) {
+            $id = DB::table('umkms')->insertGetId([
+                'village_id' => $villageId,
+                'owner_id' => $validated['owner_id'] ?? null,
+                'umkm_category_id' => $validated['umkm_category_id'] ?? null,
+                'name' => $validated['name'],
+                'slug' => (Str::slug($validated['name']) ?: 'umkm').'-'.Str::lower(Str::random(6)),
+                'description' => $validated['description'] ?? null,
+                'image' => $imagePath,
+                'address' => $validated['address'] ?? null,
+                'latitude' => $validated['latitude'] ?? null,
+                'longitude' => $validated['longitude'] ?? null,
+                'contact_phone' => $validated['contact_phone'] ?? null,
+                'contact_whatsapp' => $validated['contact_whatsapp'] ?? null,
+                'external_link' => $validated['external_link'] ?? null,
+                'verification_status' => 'verified',
+                'status' => 'published',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('umkm_verifications')->insert([
+                'umkm_id' => $id,
+                'verified_by' => $user->id,
+                'status' => 'verified',
+                'notes' => null,
+                'verified_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->scopeService->logAudit(
+                (int) $user->id,
+                'umkm.created',
+                'umkms',
+                $id,
+                null,
+                (array) DB::table('umkms')->find($id),
+                $request->ip(),
+                $request->userAgent()
+            );
+
+            return $id;
+        });
 
         return response()->json([
             'success' => true,
-            'message' => 'UMKM berhasil ditambahkan dan menunggu verifikasi.',
+            'message' => 'UMKM berhasil ditambahkan dan langsung ditampilkan di halaman umum.',
             'data' => DB::table('umkms')->find($id),
         ], 201);
     }
@@ -364,15 +396,35 @@ class UmkmController extends Controller
             $validated['verification_status'] = 'pending';
             $validated['status'] = 'draft';
         }
-        DB::table('umkms')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));
-        if ($isOwner && !$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
-            $this->notifyVillageAdminsOfSubmission((int) $umkm->village_id, $id, (string) ($validated['name'] ?? $umkm->name));
-        }
+        $updated = DB::transaction(function () use ($validated, $id, $umkm, $user, $isOwner, $request) {
+            DB::table('umkms')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));
+            if ($isOwner && !$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
+                $this->notifyVillageAdminsOfSubmission(
+                    (int) $umkm->village_id,
+                    $id,
+                    (string) ($validated['name'] ?? $umkm->name)
+                );
+            }
+
+            $updated = DB::table('umkms')->find($id);
+            $this->scopeService->logAudit(
+                (int) $user->id,
+                'umkm.updated',
+                'umkms',
+                $id,
+                (array) $umkm,
+                (array) $updated,
+                $request->ip(),
+                $request->userAgent()
+            );
+
+            return $updated;
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Data UMKM berhasil diperbarui.',
-            'data' => DB::table('umkms')->find($id),
+            'data' => $updated,
         ]);
     }
 
@@ -401,7 +453,7 @@ class UmkmController extends Controller
         $now = now();
         $newStatus = $validated['verification_status'] === 'verified' ? 'published' : 'draft';
 
-        DB::transaction(function () use ($id, $user, $validated, $newStatus, $now, $umkm) {
+        DB::transaction(function () use ($id, $user, $validated, $newStatus, $now, $umkm, $request) {
             DB::table('umkms')->where('id', $id)->update([
                 'verification_status' => $validated['verification_status'],
                 'status' => $newStatus,
@@ -423,9 +475,17 @@ class UmkmController extends Controller
                 $validated['verification_status'],
                 $validated['notes'] ?? null
             );
+            $this->scopeService->logAudit(
+                (int) $user->id,
+                'umkm.verified',
+                'umkms',
+                $id,
+                (array) $umkm,
+                (array) DB::table('umkms')->find($id),
+                $request->ip(),
+                $request->userAgent()
+            );
         });
-
-        $this->scopeService->logAudit($user->id, 'umkm.verified', 'umkms', $id, null, $validated, $request->ip(), $request->userAgent());
 
         return response()->json([
             'success' => true,
@@ -610,11 +670,25 @@ class UmkmController extends Controller
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
-        DB::table('umkms')->where('id', $id)->update([
-            'status' => 'archived',
-            'deleted_at' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($id, $user, $umkm, $request) {
+            $now = now();
+            DB::table('umkms')->where('id', $id)->update([
+                'status' => 'archived',
+                'deleted_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $this->scopeService->logAudit(
+                (int) $user->id,
+                'umkm.archived',
+                'umkms',
+                $id,
+                (array) $umkm,
+                ['status' => 'archived', 'deleted_at' => (string) $now],
+                $request->ip(),
+                $request->userAgent()
+            );
+        });
 
         return response()->json(['success' => true, 'message' => 'UMKM berhasil diarsipkan.']);
     }

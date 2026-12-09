@@ -394,7 +394,8 @@ class AdminCrudAuthorizationTest extends TestCase
             'image' => 'data:image/jpeg;base64,ZmFrZQ==',
         ])->assertCreated()
             ->assertJsonPath('data.owner_id', null)
-            ->assertJsonPath('data.verification_status', 'pending');
+            ->assertJsonPath('data.verification_status', 'verified')
+            ->assertJsonPath('data.status', 'published');
         $umkmId = (int) $response->json('data.id');
 
         $this->assertDatabaseHas('umkms', [
@@ -402,13 +403,56 @@ class AdminCrudAuthorizationTest extends TestCase
             'village_id' => $villageId,
             'owner_id' => null,
             'name' => 'Kecap Kambang Mas',
-        ]);
-        $this->postJson("/api/umkms/{$umkmId}/verify", [
+            'umkm_category_id' => null,
+            'contact_phone' => null,
             'verification_status' => 'verified',
-        ])->assertOk();
+            'status' => 'published',
+        ]);
+        $this->assertDatabaseHas('umkm_verifications', [
+            'umkm_id' => $umkmId,
+            'verified_by' => $villageAdmin->id,
+            'status' => 'verified',
+        ]);
         $this->getJson('/api/umkms')
             ->assertOk()
             ->assertJsonFragment(['id' => $umkmId, 'name' => 'Kecap Kambang Mas']);
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $villageAdmin->id,
+            'action' => 'umkm.created',
+            'auditable_type' => 'umkms',
+            'auditable_id' => $umkmId,
+        ]);
+
+        $this->putJson("/api/umkms/{$umkmId}", [
+            'description' => 'Produk olahan desa.',
+        ])->assertOk();
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $villageAdmin->id,
+            'action' => 'umkm.updated',
+            'auditable_type' => 'umkms',
+            'auditable_id' => $umkmId,
+        ]);
+
+        $this->postJson("/api/umkms/{$umkmId}/verify", [
+            'verification_status' => 'verified',
+        ])->assertOk();
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $villageAdmin->id,
+            'action' => 'umkm.verified',
+            'auditable_type' => 'umkms',
+            'auditable_id' => $umkmId,
+        ]);
+        $this->getJson('/api/umkms')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $umkmId, 'name' => 'Kecap Kambang Mas']);
+
+        $this->deleteJson("/api/umkms/{$umkmId}")->assertOk();
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $villageAdmin->id,
+            'action' => 'umkm.archived',
+            'auditable_type' => 'umkms',
+            'auditable_id' => $umkmId,
+        ]);
     }
 
     public function test_village_admin_only_lists_villages_in_its_scope(): void
