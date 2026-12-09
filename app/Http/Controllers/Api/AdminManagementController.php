@@ -707,7 +707,7 @@ class AdminManagementController extends Controller
             return $query;
         };
 
-        $villagesCount = $applyScope(DB::table('villages')->whereNull('deleted_at'), 'id')->count();
+        $villagesCount = $applyScope(DB::table('villages'), 'id')->count();
         $potentialsCount = $applyScope(DB::table('village_potentials')->whereNull('deleted_at'))->count();
         $tourismCount = $applyScope(DB::table('tourism_destinations')->whereNull('deleted_at'))->count();
         $umkmTotal = $applyScope(DB::table('umkms')->whereNull('deleted_at'))->count();

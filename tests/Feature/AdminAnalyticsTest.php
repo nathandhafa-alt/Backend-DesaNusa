@@ -17,7 +17,11 @@ class AdminAnalyticsTest extends TestCase
         $this->seed();
         $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
         DB::table('user_village_assignments')->where('user_id', $superAdmin->id)->delete();
-        $expectedVillageCount = DB::table('villages')->whereNull('deleted_at')->count();
+        $archivedVillageId = DB::table('villages')->value('id');
+        DB::table('villages')->where('id', $archivedVillageId)->update(['deleted_at' => now()]);
+        $expectedVillageCount = DB::table('villages')->count();
+        $activeVillageCount = DB::table('villages')->whereNull('deleted_at')->count();
+        $this->assertSame($activeVillageCount + 1, $expectedVillageCount);
 
         Sanctum::actingAs($superAdmin);
 
