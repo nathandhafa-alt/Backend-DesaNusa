@@ -27,6 +27,15 @@ class AccessScopeService
 
     public function getAllowedVillageIds(int $userId): ?array
     {
+        $isSuperAdmin = DB::table('user_roles')
+            ->join('roles', 'user_roles.role_id', '=', 'roles.id')
+            ->where('user_roles.user_id', $userId)
+            ->where('roles.name', 'super_admin')
+            ->exists();
+        if ($isSuperAdmin) {
+            return null;
+        }
+
         $assignments = DB::table('user_village_assignments')
             ->where('user_id', $userId)
             ->get();
