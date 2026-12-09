@@ -965,6 +965,7 @@ class AdminManagementController extends Controller
                 'password' => Hash::make($validated['password']),
                 'phone' => $validated['phone'] ?? null,
                 'is_active' => true,
+                'must_change_password' => $validated['role'] === 'village_admin',
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);

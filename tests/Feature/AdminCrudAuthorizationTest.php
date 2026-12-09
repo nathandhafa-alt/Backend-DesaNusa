@@ -355,6 +355,10 @@ class AdminCrudAuthorizationTest extends TestCase
 
         $newAdmin = User::where('email', 'admin-desa-baru@example.test')->firstOrFail();
         $this->assertTrue(Hash::check('password123', $newAdmin->password));
+        $this->assertDatabaseHas('users', [
+            'id' => $newAdmin->id,
+            'must_change_password' => true,
+        ]);
         $this->assertDatabaseHas('user_village_assignments', [
             'user_id' => $newAdmin->id,
             'village_id' => $otherVillageId,
