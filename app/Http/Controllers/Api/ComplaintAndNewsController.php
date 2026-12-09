@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\ImageStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,8 +13,10 @@ use Illuminate\Validation\Rule;
 
 class ComplaintAndNewsController extends Controller
 {
-    public function __construct(private readonly AccessScopeService $scopeService)
-    {
+    public function __construct(
+        private readonly AccessScopeService $scopeService,
+        private readonly ImageStorage $imageStorage
+    ) {
     }
 
     public function storeComplaint(Request $request): JsonResponse
@@ -203,6 +206,7 @@ class ComplaintAndNewsController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'summary' => ['nullable', 'string'],
             'content' => ['required', 'string'],
+            'image' => ['required', 'string', 'max:8000000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'status' => ['nullable', Rule::in(['draft', 'review', 'published', 'archived'])],
         ]);
 
@@ -214,6 +218,7 @@ class ComplaintAndNewsController extends Controller
         $status = $this->scopeService->userHasPermission($user->id, 'regions.manage')
             ? ($validated['status'] ?? 'draft')
             : 'review';
+        $imagePath = $this->imageStorage->storeJpegDataUrl($validated['image'], 'news');
         $id = DB::table('news')->insertGetId([
             'village_id' => $validated['village_id'],
             'author_id' => $user->id,
@@ -221,6 +226,7 @@ class ComplaintAndNewsController extends Controller
             'slug' => (Str::slug($validated['title']) ?: 'berita').'-'.Str::lower(Str::random(6)),
             'summary' => $validated['summary'] ?? null,
             'content' => $validated['content'],
+            'image' => $imagePath,
             'status' => $status,
             'published_at' => $status === 'published' ? $now : null,
             'created_at' => $now,
@@ -251,9 +257,13 @@ class ComplaintAndNewsController extends Controller
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'summary' => ['nullable', 'string'],
             'content' => ['sometimes', 'required', 'string'],
+            'image' => ['sometimes', 'required', 'string', 'max:8000000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'status' => ['sometimes', Rule::in(['draft', 'review', 'published', 'archived'])],
         ]);
 
+        if (isset($validated['image'])) {
+            $validated['image'] = $this->imageStorage->storeJpegDataUrl($validated['image'], 'news');
+        }
         $now = now();
         $payload = array_merge($validated, ['updated_at' => $now]);
         if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {

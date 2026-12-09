@@ -811,6 +811,7 @@ class AdminCrudAuthorizationTest extends TestCase
     public function test_village_news_appears_in_public_listing_after_super_admin_approval(): void
     {
         $this->seed();
+        Storage::fake('public');
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
         $villageId = (int) DB::table('user_village_assignments')
             ->where('user_id', $villageAdmin->id)
@@ -818,15 +819,26 @@ class AdminCrudAuthorizationTest extends TestCase
             ->value('village_id');
 
         Sanctum::actingAs($villageAdmin);
-        $submission = $this->postJson('/api/news', [
+        $payload = [
             'village_id' => $villageId,
             'title' => 'Berita Desa Menunggu Persetujuan',
             'summary' => 'Ringkasan berita desa.',
             'content' => 'Isi lengkap berita desa.',
             'status' => 'published',
+        ];
+        $this->postJson('/api/news', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image']);
+
+        $submission = $this->postJson('/api/news', [
+            ...$payload,
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
         ])->assertCreated()
             ->assertJsonPath('data.status', 'review');
         $newsId = (int) $submission->json('data.id');
+        $imagePath = (string) $submission->json('data.image');
+        $this->assertStringStartsWith('news/', $imagePath);
+        Storage::disk('public')->assertExists($imagePath);
 
         $this->getJson('/api/news')
             ->assertOk()
@@ -840,7 +852,9 @@ class AdminCrudAuthorizationTest extends TestCase
                 'type' => 'berita',
                 'title' => 'Berita Desa Menunggu Persetujuan',
                 'content' => 'Isi lengkap berita desa.',
+                'image' => $imagePath,
             ]);
+        $this->get('/api/media/'.$imagePath)->assertOk();
 
         $this->patchJson("/api/admin/content-submissions/berita/{$newsId}", [
             'decision' => 'approve',
