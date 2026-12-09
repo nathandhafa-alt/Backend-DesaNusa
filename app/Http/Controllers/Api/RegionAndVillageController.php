@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
 use App\Services\ImageStorage;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,8 @@ class RegionAndVillageController extends Controller
 {
     public function __construct(
         private readonly AccessScopeService $scopeService,
-        private readonly ImageStorage $imageStorage
+        private readonly ImageStorage $imageStorage,
+        private readonly NotificationService $notificationService
     ) {
     }
 
@@ -386,6 +388,15 @@ class RegionAndVillageController extends Controller
             $request->ip(),
             $request->userAgent()
         );
+
+        if ($status === 'draft' && (!$existing || $existing->status !== 'draft')) {
+            $this->notificationService->notifyContentReviewers(
+                $villageId,
+                (int) $user->id,
+                'Profil desa',
+                $payload['village_name']
+            );
+        }
 
         $updated = DB::table('village_profiles')->find($profileId);
 

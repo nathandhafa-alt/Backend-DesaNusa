@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,10 @@ class VillagePotentialController extends Controller
         'other_economy',
     ];
 
-    public function __construct(private readonly AccessScopeService $scopeService)
+    public function __construct(
+        private readonly AccessScopeService $scopeService,
+        private readonly NotificationService $notificationService
+    )
     {
     }
 
@@ -174,6 +178,15 @@ class VillagePotentialController extends Controller
             $request->userAgent()
         );
 
+        if ($payload['status'] === 'draft') {
+            $this->notificationService->notifyContentReviewers(
+                $villageId,
+                (int) $user->id,
+                'Potensi desa',
+                $payload['title']
+            );
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Potensi desa berhasil ditambahkan.',
@@ -219,6 +232,15 @@ class VillagePotentialController extends Controller
         }
         $payload = array_merge($validated, ['updated_at' => now()]);
         DB::table('village_potentials')->where('id', $id)->update($payload);
+
+        if (($payload['status'] ?? $existing->status) === 'draft' && $existing->status !== 'draft') {
+            $this->notificationService->notifyContentReviewers(
+                (int) $existing->village_id,
+                (int) $user->id,
+                'Potensi desa',
+                $payload['title'] ?? $existing->title
+            );
+        }
 
         $this->scopeService->logAudit(
             $user->id,

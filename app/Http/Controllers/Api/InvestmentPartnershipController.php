@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,10 @@ use Illuminate\Validation\Rule;
 
 class InvestmentPartnershipController extends Controller
 {
-    public function __construct(private readonly AccessScopeService $scopeService)
+    public function __construct(
+        private readonly AccessScopeService $scopeService,
+        private readonly NotificationService $notificationService
+    )
     {
     }
 
@@ -98,6 +102,9 @@ class InvestmentPartnershipController extends Controller
         }
 
         $now = now();
+        $status = $this->scopeService->userHasPermission($user->id, 'regions.manage')
+            ? ($validated['status'] ?? 'draft')
+            : 'review';
         $id = DB::table('investment_opportunities')->insertGetId([
             'village_id' => $validated['village_id'],
             'investment_category_id' => $validated['investment_category_id'] ?? null,
@@ -112,12 +119,19 @@ class InvestmentPartnershipController extends Controller
             'location_details' => $validated['location_details'] ?? null,
             'contact_person' => $validated['contact_person'] ?? null,
             'contact_info' => $validated['contact_info'] ?? null,
-            'status' => $this->scopeService->userHasPermission($user->id, 'regions.manage')
-                ? ($validated['status'] ?? 'draft')
-                : 'review',
+            'status' => $status,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
+
+        if (in_array($status, ['draft', 'review'], true)) {
+            $this->notificationService->notifyContentReviewers(
+                (int) $validated['village_id'],
+                (int) $user->id,
+                'Peluang investasi',
+                $validated['title']
+            );
+        }
 
         return response()->json([
             'success' => true,
@@ -151,7 +165,17 @@ class InvestmentPartnershipController extends Controller
         if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
             $validated['status'] = 'review';
         }
+        $status = $validated['status'] ?? $existing->status;
         DB::table('investment_opportunities')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));
+
+        if (in_array($status, ['draft', 'review'], true) && $existing->status !== $status) {
+            $this->notificationService->notifyContentReviewers(
+                (int) $existing->village_id,
+                (int) $user->id,
+                'Peluang investasi',
+                $validated['title'] ?? $existing->title
+            );
+        }
 
         return response()->json([
             'success' => true,
@@ -265,6 +289,14 @@ class InvestmentPartnershipController extends Controller
             return $subId;
         });
 
+        $this->notificationService->notifyVillageAdmins(
+            (int) $opportunity->village_id,
+            (int) $user->id,
+            'partnership_proposal_submitted',
+            'Proposal kemitraan baru',
+            sprintf('Proposal "%s" memerlukan peninjauan.', $validated['proposal_title'])
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Proposal kemitraan berhasil diajukan.',
@@ -352,6 +384,17 @@ class InvestmentPartnershipController extends Controller
                 'created_at' => $now,
             ]);
         });
+
+        $partnerUserId = DB::table('partners')
+            ->where('id', $submission->partner_id)
+            ->value('user_id');
+        $this->notificationService->notifyUser(
+            $partnerUserId ? (int) $partnerUserId : null,
+            'partnership_proposal_reviewed',
+            'Status proposal diperbarui',
+            sprintf('Proposal "%s" kini berstatus %s.', $submission->proposal_title, str_replace('_', ' ', $validated['status'])),
+            '/dashboard/notifikasi'
+        );
 
         return response()->json([
             'success' => true,

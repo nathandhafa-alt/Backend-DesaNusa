@@ -435,6 +435,179 @@ class AdminCrudAuthorizationTest extends TestCase
         ));
     }
 
+    public function test_approved_village_potential_is_returned_by_the_public_api(): void
+    {
+        $this->seed();
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
+
+        Sanctum::actingAs($villageAdmin);
+        $submission = $this->postJson('/api/potentials', [
+            'village_id' => $villageId,
+            'title' => 'Kebun Kopi Desa',
+            'category' => 'agriculture',
+            'description' => 'Potensi kopi yang dikelola warga.',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'draft');
+        $potentialId = (int) $submission->json('data.id');
+        $this->getJson('/api/potentials')->assertJsonMissing(['id' => $potentialId]);
+
+        Sanctum::actingAs($superAdmin);
+        $this->getJson('/api/admin/content-submissions')
+            ->assertOk()
+            ->assertJsonFragment(['id' => (string) $potentialId, 'type' => 'potensi']);
+        $this->patchJson("/api/admin/content-submissions/potensi/{$potentialId}", [
+            'decision' => 'approve',
+        ])->assertOk()->assertJsonPath('data.status', 'published');
+
+        $this->getJson('/api/potentials?per_page=100')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $potentialId,
+                'village_id' => $villageId,
+                'title' => 'Kebun Kopi Desa',
+                'status' => 'published',
+            ]);
+    }
+
+    public function test_pending_content_notifies_authorized_reviewers(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
+        $villageName = DB::table('villages')->where('id', $villageId)->value('name');
+        Sanctum::actingAs($villageAdmin);
+
+        $this->postJson('/api/potentials', [
+            'village_id' => $villageId,
+            'title' => 'Potensi Notifikasi',
+            'category' => 'agriculture',
+        ])->assertCreated();
+
+        $this->postJson('/api/opportunities', [
+            'village_id' => $villageId,
+            'title' => 'Peluang Notifikasi',
+        ])->assertCreated();
+
+        $this->postJson('/api/news', [
+            'village_id' => $villageId,
+            'title' => 'Berita Notifikasi',
+            'content' => 'Isi berita untuk pengujian.',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
+        ])->assertCreated();
+
+        $this->assertSame(
+            3,
+            DB::table('notifications')
+                ->where('notifiable_id', $superAdmin->id)
+                ->where('type', 'content_submission')
+                ->count()
+        );
+        $provinceAdmin = User::where('email', 'provinsi@desanusa.id')->firstOrFail();
+        $this->assertSame(
+            3,
+            DB::table('notifications')
+                ->where('notifiable_id', $provinceAdmin->id)
+                ->where('type', 'content_submission')
+                ->count()
+        );
+
+        Sanctum::actingAs($provinceAdmin);
+        $this->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonFragment(['title' => 'Konten menunggu persetujuan'])
+            ->assertJsonFragment(['link' => '/dashboard/persetujuan-konten'])
+            ->assertJsonFragment(['message' => sprintf('Potensi desa "Potensi Notifikasi" dari %s menunggu ditinjau.', $villageName)])
+            ->assertJsonFragment(['message' => sprintf('Peluang investasi "Peluang Notifikasi" dari %s menunggu ditinjau.', $villageName)])
+            ->assertJsonFragment(['message' => sprintf('Berita desa "Berita Notifikasi" dari %s menunggu ditinjau.', $villageName)]);
+    }
+
+    public function test_complaints_and_partnership_proposals_notify_village_admins(): void
+    {
+        $this->seed();
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $investor = User::where('email', 'mitra@desanusa.id')->firstOrFail();
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
+
+        $this->postJson('/api/complaints', [
+            'village_id' => $villageId,
+            'reporter_name' => 'Warga Penguji',
+            'title' => 'Jalan rusak',
+            'description' => 'Mohon ditindaklanjuti.',
+        ])->assertCreated();
+
+        Sanctum::actingAs($superAdmin);
+        $opportunity = $this->postJson('/api/opportunities', [
+            'village_id' => $villageId,
+            'title' => 'Peluang untuk Proposal',
+            'status' => 'published',
+        ])->assertCreated();
+
+        Sanctum::actingAs($investor);
+        $proposal = $this->postJson('/api/opportunities/'.$opportunity->json('data.id').'/submissions', [
+            'proposal_title' => 'Proposal kemitraan penguji',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $villageAdmin->id,
+            'type' => 'complaint_submitted',
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $villageAdmin->id,
+            'type' => 'partnership_proposal_submitted',
+        ]);
+
+        Sanctum::actingAs($villageAdmin);
+        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+            'status' => 'under_review',
+        ])->assertOk();
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $investor->id,
+            'type' => 'partnership_proposal_reviewed',
+        ]);
+    }
+
+    public function test_notification_actions_are_limited_to_the_authenticated_user(): void
+    {
+        $this->seed();
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        $provinceAdmin = User::where('email', 'provinsi@desanusa.id')->firstOrFail();
+        $notificationId = (string) \Illuminate\Support\Str::uuid();
+        DB::table('notifications')->insert([
+            'id' => $notificationId,
+            'type' => 'test',
+            'notifiable_type' => User::class,
+            'notifiable_id' => $superAdmin->id,
+            'data' => json_encode([
+                'title' => 'Notifikasi pengujian',
+                'message' => 'Uji tandai dibaca.',
+                'link' => '/dashboard/notifikasi',
+            ]),
+            'read_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Sanctum::actingAs($provinceAdmin);
+        $this->deleteJson('/api/notifications/'.$notificationId)->assertNotFound();
+        $this->assertDatabaseHas('notifications', ['id' => $notificationId]);
+
+        Sanctum::actingAs($superAdmin);
+        $this->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.read', false);
+        $this->patchJson('/api/notifications/'.$notificationId.'/read')->assertOk();
+        $this->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.read', true);
+        $this->deleteJson('/api/notifications/'.$notificationId)->assertOk();
+        $this->assertDatabaseMissing('notifications', ['id' => $notificationId]);
+    }
+
     public function test_unpublished_content_lists_require_authentication(): void
     {
         $this->seed();
@@ -756,7 +929,12 @@ class AdminCrudAuthorizationTest extends TestCase
             ->where('village_id', $villageId)
             ->where('status', 'draft')
             ->value('id');
-        Sanctum::actingAs(User::where('email', 'provinsi@desanusa.id')->firstOrFail());
+        $provinceAdmin = User::where('email', 'provinsi@desanusa.id')->firstOrFail();
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $provinceAdmin->id,
+            'type' => 'content_submission',
+        ]);
+        Sanctum::actingAs($provinceAdmin);
         $this->patchJson("/api/admin/content-submissions/profil_desa/{$draftId}", [
             'decision' => 'reject',
             'notes' => 'Alamat perlu diverifikasi.',

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
 use App\Services\ImageStorage;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,8 @@ class ComplaintAndNewsController extends Controller
 {
     public function __construct(
         private readonly AccessScopeService $scopeService,
-        private readonly ImageStorage $imageStorage
+        private readonly ImageStorage $imageStorage,
+        private readonly NotificationService $notificationService
     ) {
     }
 
@@ -64,6 +66,14 @@ class ComplaintAndNewsController extends Controller
 
             return $cId;
         });
+
+        $this->notificationService->notifyVillageAdmins(
+            (int) $validated['village_id'],
+            $user?->id,
+            'complaint_submitted',
+            'Pengaduan baru diterima',
+            sprintf('Pengaduan "%s" memerlukan tindak lanjut.', $validated['title'])
+        );
 
         return response()->json([
             'success' => true,
@@ -162,6 +172,14 @@ class ComplaintAndNewsController extends Controller
             }
         });
 
+        $this->notificationService->notifyUser(
+            $complaint->reporter_id ? (int) $complaint->reporter_id : null,
+            'complaint_status_updated',
+            'Status pengaduan diperbarui',
+            sprintf('Pengaduan "%s" kini berstatus %s.', $complaint->title, str_replace('_', ' ', $validated['status'])),
+            '/dashboard/notifikasi'
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Status pengaduan diperbarui.',
@@ -233,6 +251,15 @@ class ComplaintAndNewsController extends Controller
             'updated_at' => $now,
         ]);
 
+        if (in_array($status, ['draft', 'review'], true)) {
+            $this->notificationService->notifyContentReviewers(
+                (int) $validated['village_id'],
+                (int) $user->id,
+                'Berita desa',
+                $validated['title']
+            );
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Berita berhasil ditambahkan.',
@@ -275,6 +302,16 @@ class ComplaintAndNewsController extends Controller
         }
 
         DB::table('news')->where('id', $id)->update($payload);
+
+        if (in_array($payload['status'] ?? $existing->status, ['draft', 'review'], true)
+            && $existing->status !== ($payload['status'] ?? $existing->status)) {
+            $this->notificationService->notifyContentReviewers(
+                (int) $existing->village_id,
+                (int) $user->id,
+                'Berita desa',
+                $payload['title'] ?? $existing->title
+            );
+        }
 
         return response()->json([
             'success' => true,
