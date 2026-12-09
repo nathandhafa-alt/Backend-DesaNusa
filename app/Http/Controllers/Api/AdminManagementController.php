@@ -837,6 +837,7 @@ class AdminManagementController extends Controller
                 'village_profiles.population_count',
                 'village_profiles.hamlet_count',
                 'village_profiles.address',
+                'village_profiles.maps_url',
                 'village_profiles.image',
                 'village_profiles.contact_phone',
                 'village_profiles.contact_email',

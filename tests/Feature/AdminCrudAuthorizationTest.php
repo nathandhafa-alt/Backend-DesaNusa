@@ -509,8 +509,17 @@ class AdminCrudAuthorizationTest extends TestCase
 
         $this->putJson("/api/villages/{$villageId}/profile", [
             'name' => 'Nama Desa Diperbarui',
+            'address' => 'Jl. Baru No. 2',
+            'latitude' => -7.25,
+            'longitude' => 110.4,
+            'status' => 'published',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['maps_url']);
+
+        $this->putJson("/api/villages/{$villageId}/profile", [
+            'name' => 'Nama Desa Diperbarui',
             'image' => 'data:image/jpeg;base64,ZmFrZQ==',
             'address' => 'Jl. Baru No. 2',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.25%2C110.4',
             'contact_email' => 'kontak@desabaru.example',
             'latitude' => -7.25,
             'longitude' => 110.4,
@@ -521,6 +530,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'village_id' => $villageId,
             'village_name' => 'Nama Desa Diperbarui',
             'address' => 'Jl. Baru No. 2',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.25%2C110.4',
             'latitude' => -7.25,
             'longitude' => 110.4,
             'status' => 'published',
@@ -544,6 +554,7 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->putJson("/api/villages/{$villageId}/profile", [
             'name' => 'Nama Desa Diperbarui',
             'address' => 'Jl. Baru No. 2',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.25%2C110.4',
             'latitude' => -7.25,
             'longitude' => 110.4,
             'status' => 'archived',
@@ -689,6 +700,7 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->assertNotNull($published);
         DB::table('village_profiles')->where('id', $published->id)->update([
             'address' => 'Alamat lama',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.21%2C109.91',
             'latitude' => -7.21,
             'longitude' => 109.91,
         ]);
@@ -698,6 +710,7 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->putJson("/api/villages/{$villageId}/profile", [
             'name' => 'Nama Desa Ditolak',
             'address' => 'Alamat Usulan',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.3%2C110.5',
             'latitude' => -7.3,
             'longitude' => 110.5,
             'status' => 'draft',
@@ -720,7 +733,81 @@ class AdminCrudAuthorizationTest extends TestCase
             'id' => $villageId,
             'name' => $oldName,
             'address' => $published->address,
+            'maps_url' => $published->maps_url,
         ]);
+    }
+
+    public function test_approved_village_profile_draft_replaces_public_profile_and_maps_link(): void
+    {
+        $this->seed();
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
+        $oldName = (string) DB::table('villages')->where('id', $villageId)->value('name');
+        $oldMapsUrl = 'https://www.google.com/maps/search/?api=1&query=-7.21%2C109.91';
+        DB::table('village_profiles')
+            ->where('village_id', $villageId)
+            ->where('status', 'published')
+            ->update([
+                'address' => 'Alamat yang sedang tayang',
+                'maps_url' => $oldMapsUrl,
+                'latitude' => -7.21,
+                'longitude' => 109.91,
+            ]);
+
+        Sanctum::actingAs($villageAdmin);
+        $this->putJson("/api/villages/{$villageId}/profile", [
+            'name' => 'Nama Desa Menunggu Persetujuan',
+            'address' => 'Alamat usulan baru',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.3%2C110.5',
+            'latitude' => -7.3,
+            'longitude' => 110.5,
+            'status' => 'draft',
+        ])->assertOk();
+
+        $this->getJson('/api/villages?search='.urlencode($oldName).'&per_page=100')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $villageId,
+                'name' => $oldName,
+                'address' => 'Alamat yang sedang tayang',
+                'maps_url' => $oldMapsUrl,
+            ]);
+
+        $draftId = (int) DB::table('village_profiles')
+            ->where('village_id', $villageId)
+            ->where('status', 'draft')
+            ->value('id');
+        Sanctum::actingAs(User::where('email', 'provinsi@desanusa.id')->firstOrFail());
+        $this->patchJson("/api/admin/content-submissions/profil_desa/{$draftId}", [
+            'decision' => 'approve',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.maps_url', 'https://www.google.com/maps/search/?api=1&query=-7.3%2C110.5');
+
+        $this->assertDatabaseHas('village_profiles', [
+            'id' => $draftId,
+            'status' => 'published',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.3%2C110.5',
+        ]);
+        $this->assertDatabaseHas('village_profiles', [
+            'village_id' => $villageId,
+            'status' => 'archived',
+            'maps_url' => $oldMapsUrl,
+        ]);
+        $this->getJson('/api/villages?search='.urlencode('Nama Desa Menunggu Persetujuan').'&per_page=100')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $villageId,
+                'name' => 'Nama Desa Menunggu Persetujuan',
+                'address' => 'Alamat usulan baru',
+                'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.3%2C110.5',
+            ]);
+        $this->getJson("/api/villages/{$villageId}/profile")
+            ->assertOk()
+            ->assertJsonPath(
+                'data.profile.maps_url',
+                'https://www.google.com/maps/search/?api=1&query=-7.3%2C110.5'
+            );
     }
 
     public function test_destination_requires_a_photo_and_only_super_admin_can_approve_it(): void

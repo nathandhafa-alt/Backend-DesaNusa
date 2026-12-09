@@ -142,6 +142,7 @@ class RegionAndVillageController extends Controller
                 'provinces.id as province_id',
                 'provinces.name as province_name',
                 'profile.address',
+                'profile.maps_url',
                 'profile.latitude',
                 'profile.longitude',
                 'profile.population_count as population',
@@ -279,11 +280,18 @@ class RegionAndVillageController extends Controller
             'latitude' => ['nullable', 'required_if:status,published', 'required_with:longitude,address', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'required_if:status,published', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
             'address' => ['nullable', 'required_if:status,published', 'required_with:latitude,longitude', 'string', 'max:2000'],
+            'maps_url' => ['required', 'string', 'url', 'max:2048'],
             'image' => ['nullable', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_email' => ['nullable', 'required_if:status,published', 'email', 'max:255'],
             'status' => ['required', 'string', Rule::in(['draft', 'published', 'archived'])],
         ]);
+
+        if (!$this->isGoogleMapsUrl($validated['maps_url'])) {
+            throw ValidationException::withMessages([
+                'maps_url' => ['Masukkan tautan lokasi Google Maps yang valid.'],
+            ]);
+        }
 
         $now = now();
         $published = DB::table('village_profiles')
@@ -333,6 +341,7 @@ class RegionAndVillageController extends Controller
             'latitude' => $validated['latitude'] ?? ($existing->latitude ?? null),
             'longitude' => $validated['longitude'] ?? ($existing->longitude ?? null),
             'address' => $validated['address'] ?? ($existing->address ?? null),
+            'maps_url' => $validated['maps_url'],
             'image' => $image,
             'contact_phone' => $validated['contact_phone'] ?? ($existing->contact_phone ?? null),
             'contact_email' => $validated['contact_email'] ?? ($existing->contact_email ?? null),
@@ -385,5 +394,23 @@ class RegionAndVillageController extends Controller
             'message' => 'Profil desa berhasil disimpan.',
             'data' => $updated,
         ]);
+    }
+
+    private function isGoogleMapsUrl(string $url): bool
+    {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        $path = (string) parse_url($url, PHP_URL_PATH);
+
+        if ($scheme !== 'https') {
+            return false;
+        }
+
+        if (in_array($host, ['maps.app.goo.gl', 'goo.gl'], true)) {
+            return true;
+        }
+
+        return preg_match('/(^|\\.)google\\.(com|co\\.[a-z]{2})$/', $host) === 1
+            && str_starts_with($path, '/maps');
     }
 }
