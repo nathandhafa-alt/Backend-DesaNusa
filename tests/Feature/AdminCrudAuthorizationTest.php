@@ -808,6 +808,56 @@ class AdminCrudAuthorizationTest extends TestCase
             ->assertJsonFragment(['title' => 'Konten disetujui']);
     }
 
+    public function test_village_news_appears_in_public_listing_after_super_admin_approval(): void
+    {
+        $this->seed();
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('user_village_assignments')
+            ->where('user_id', $villageAdmin->id)
+            ->where('scope_type', 'village')
+            ->value('village_id');
+
+        Sanctum::actingAs($villageAdmin);
+        $submission = $this->postJson('/api/news', [
+            'village_id' => $villageId,
+            'title' => 'Berita Desa Menunggu Persetujuan',
+            'summary' => 'Ringkasan berita desa.',
+            'content' => 'Isi lengkap berita desa.',
+            'status' => 'published',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'review');
+        $newsId = (int) $submission->json('data.id');
+
+        $this->getJson('/api/news')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $newsId]);
+
+        Sanctum::actingAs(User::where('email', 'superadmin@desanusa.id')->firstOrFail());
+        $this->getJson('/api/admin/content-submissions')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => (string) $newsId,
+                'type' => 'berita',
+                'title' => 'Berita Desa Menunggu Persetujuan',
+                'content' => 'Isi lengkap berita desa.',
+            ]);
+
+        $this->patchJson("/api/admin/content-submissions/berita/{$newsId}", [
+            'decision' => 'approve',
+        ])->assertOk();
+        $this->assertDatabaseHas('news', [
+            'id' => $newsId,
+            'status' => 'published',
+        ]);
+        $this->getJson('/api/news')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $newsId,
+                'title' => 'Berita Desa Menunggu Persetujuan',
+                'content' => 'Isi lengkap berita desa.',
+            ]);
+    }
+
     private function createStaff(string $email, int $villageId): int
     {
         $now = now();
