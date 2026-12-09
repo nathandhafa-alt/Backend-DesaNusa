@@ -261,7 +261,7 @@ class UmkmController extends Controller
     {
         $user = $request->user();
         $validated = $request->validate([
-            'owner_id' => ['required', 'integer', 'exists:users,id'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
             'village_id' => ['required', 'integer', 'exists:villages,id'],
             'umkm_category_id' => ['nullable', 'integer', 'exists:umkm_categories,id'],
             'name' => ['required', 'string', 'max:255'],
@@ -280,25 +280,27 @@ class UmkmController extends Controller
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
-        $isEligibleOwner = DB::table('user_roles')
-            ->join('roles', 'user_roles.role_id', '=', 'roles.id')
-            ->join('user_village_assignments', 'user_roles.user_id', '=', 'user_village_assignments.user_id')
-            ->join('users', 'users.id', '=', 'user_roles.user_id')
-            ->where('user_roles.user_id', $validated['owner_id'])
-            ->where('roles.name', 'umkm_owner')
-            ->where('user_village_assignments.village_id', $villageId)
-            ->where('users.is_active', true)
-            ->whereNull('users.deleted_at')
-            ->exists();
-        if (!$isEligibleOwner) {
-            return response()->json(['success' => false, 'message' => 'Pemilik harus memiliki akun UMKM pada desa yang dipilih.'], 422);
+        if (!empty($validated['owner_id'])) {
+            $isEligibleOwner = DB::table('user_roles')
+                ->join('roles', 'user_roles.role_id', '=', 'roles.id')
+                ->join('user_village_assignments', 'user_roles.user_id', '=', 'user_village_assignments.user_id')
+                ->join('users', 'users.id', '=', 'user_roles.user_id')
+                ->where('user_roles.user_id', $validated['owner_id'])
+                ->where('roles.name', 'umkm_owner')
+                ->where('user_village_assignments.village_id', $villageId)
+                ->where('users.is_active', true)
+                ->whereNull('users.deleted_at')
+                ->exists();
+            if (!$isEligibleOwner) {
+                return response()->json(['success' => false, 'message' => 'Pemilik harus memiliki akun UMKM pada desa yang dipilih.'], 422);
+            }
         }
 
         $now = now();
         $imagePath = $this->imageStorage->storeJpegDataUrl($validated['image'], 'umkm');
         $id = DB::table('umkms')->insertGetId([
             'village_id' => $villageId,
-            'owner_id' => $validated['owner_id'],
+            'owner_id' => $validated['owner_id'] ?? null,
             'umkm_category_id' => $validated['umkm_category_id'] ?? null,
             'name' => $validated['name'],
             'slug' => (Str::slug($validated['name']) ?: 'umkm').'-'.Str::lower(Str::random(6)),
@@ -416,7 +418,7 @@ class UmkmController extends Controller
                 'updated_at' => $now,
             ]);
             $this->notifyUmkmOwnerOfReview(
-                (int) $umkm->owner_id,
+                $umkm->owner_id === null ? null : (int) $umkm->owner_id,
                 (string) $umkm->name,
                 $validated['verification_status'],
                 $validated['notes'] ?? null
@@ -650,8 +652,12 @@ class UmkmController extends Controller
         }
     }
 
-    private function notifyUmkmOwnerOfReview(int $ownerId, string $name, string $status, ?string $notes): void
+    private function notifyUmkmOwnerOfReview(?int $ownerId, string $name, string $status, ?string $notes): void
     {
+        if ($ownerId === null) {
+            return;
+        }
+
         $approved = $status === 'verified';
         $message = $approved
             ? sprintf('UMKM "%s" telah disetujui dan diterbitkan.', $name)

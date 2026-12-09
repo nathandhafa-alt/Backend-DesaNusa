@@ -315,9 +315,14 @@ class AdminCrudAuthorizationTest extends TestCase
             'password' => 'password123',
             'role' => 'village_staff',
             'scope_type' => 'village',
-            'scope_id' => $villageId,
-            'village_id' => $villageId,
         ])->assertCreated();
+        $staffId = (int) User::where('email', 'staf-baru@example.test')->value('id');
+        $this->assertDatabaseHas('user_village_assignments', [
+            'user_id' => $staffId,
+            'village_id' => $villageId,
+            'scope_type' => 'village',
+            'scope_id' => $villageId,
+        ]);
 
         $this->postJson('/api/admin/users', [
             'name' => 'Staf Desa Lain',
@@ -373,6 +378,37 @@ class AdminCrudAuthorizationTest extends TestCase
             'village_id' => $otherVillageId,
         ])->assertStatus(409);
         $this->assertDatabaseMissing('users', ['email' => 'admin-desa-duplikat@example.test']);
+    }
+
+    public function test_village_admin_can_create_and_publish_umkm_without_an_owner_account(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
+        Sanctum::actingAs($villageAdmin);
+
+        $response = $this->postJson('/api/admin/umkms', [
+            'village_id' => $villageId,
+            'name' => 'Kecap Kambang Mas',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
+        ])->assertCreated()
+            ->assertJsonPath('data.owner_id', null)
+            ->assertJsonPath('data.verification_status', 'pending');
+        $umkmId = (int) $response->json('data.id');
+
+        $this->assertDatabaseHas('umkms', [
+            'id' => $umkmId,
+            'village_id' => $villageId,
+            'owner_id' => null,
+            'name' => 'Kecap Kambang Mas',
+        ]);
+        $this->postJson("/api/umkms/{$umkmId}/verify", [
+            'verification_status' => 'verified',
+        ])->assertOk();
+        $this->getJson('/api/umkms')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $umkmId, 'name' => 'Kecap Kambang Mas']);
     }
 
     public function test_village_admin_only_lists_villages_in_its_scope(): void

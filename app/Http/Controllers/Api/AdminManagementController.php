@@ -887,6 +887,35 @@ class AdminManagementController extends Controller
             ], 403);
         }
 
+        if ($isVillageAdmin && !$isSuperAdmin) {
+            $assignedVillages = DB::table('user_village_assignments')
+                ->where('user_id', $actor->id)
+                ->where('scope_type', 'village')
+                ->whereNotNull('village_id')
+                ->distinct()
+                ->pluck('village_id');
+            if ($assignedVillages->count() !== 1) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akun Admin Desa harus terhubung ke tepat satu desa sebelum membuat staf.',
+                ], 422);
+            }
+
+            $assignedVillageId = (int) $assignedVillages->first();
+            if (($request->filled('village_id') && (int) $request->input('village_id') !== $assignedVillageId)
+                || ($request->filled('scope_id') && (int) $request->input('scope_id') !== $assignedVillageId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Staf hanya dapat dibuat untuk desa akun Admin Desa.',
+                ], 403);
+            }
+            $request->merge([
+                'scope_type' => 'village',
+                'scope_id' => $assignedVillageId,
+                'village_id' => $assignedVillageId,
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email'],
