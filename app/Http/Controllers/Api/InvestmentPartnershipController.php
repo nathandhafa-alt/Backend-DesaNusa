@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class InvestmentPartnershipController extends Controller
 {
@@ -35,7 +36,7 @@ class InvestmentPartnershipController extends Controller
             );
 
         if (!$request->boolean('all_status')) {
-            $query->where('investment_opportunities.status', 'published');
+            $query->whereIn('investment_opportunities.status', ['published', 'closed']);
         } elseif (!$request->user()) {
             return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
         } else {
@@ -345,6 +346,7 @@ class InvestmentPartnershipController extends Controller
             ->select(
                 'investment_submissions.*',
                 'investment_opportunities.title as opportunity_title',
+                'investment_opportunities.status as opportunity_status',
                 'investment_opportunities.village_id',
                 'villages.name as village_name',
                 'partners.organization_name',
@@ -431,6 +433,413 @@ class InvestmentPartnershipController extends Controller
             'success' => true,
             'message' => 'Status pengajuan proposal berhasil diperbarui.',
             'data' => DB::table('investment_submissions')->find($submissionId),
+        ]);
+    }
+
+    public function closeAcceptedOpportunity(Request $request, int $submissionId): JsonResponse
+    {
+        $user = $request->user();
+        $submission = DB::table('investment_submissions')
+            ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
+            ->where('investment_submissions.id', $submissionId)
+            ->whereNull('investment_submissions.deleted_at')
+            ->whereNull('investment_opportunities.deleted_at')
+            ->select(
+                'investment_submissions.status as submission_status',
+                'investment_opportunities.id as opportunity_id',
+                'investment_opportunities.village_id',
+                'investment_opportunities.status as opportunity_status'
+            )
+            ->first();
+
+        if (!$submission) {
+            return response()->json(['success' => false, 'message' => 'Proposal tidak ditemukan.'], 404);
+        }
+
+        if (!$this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
+            return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
+        }
+
+        if ($submission->submission_status !== 'accepted') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Peluang hanya dapat ditutup setelah proposal disetujui.',
+            ], 422);
+        }
+
+        DB::table('investment_opportunities')
+            ->where('id', $submission->opportunity_id)
+            ->update(['status' => 'closed', 'updated_at' => now()]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Peluang investasi ditutup dan tetap ditampilkan kepada publik.',
+            'data' => DB::table('investment_opportunities')->find($submission->opportunity_id),
+        ]);
+    }
+
+    public function meetings(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $query = DB::table('partnership_meetings')
+            ->join('partnership_conversations', 'partnership_meetings.partnership_conversation_id', '=', 'partnership_conversations.id')
+            ->join('investment_submissions', 'partnership_conversations.investment_submission_id', '=', 'investment_submissions.id')
+            ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
+            ->join('villages', 'investment_opportunities.village_id', '=', 'villages.id')
+            ->join('partners', 'investment_submissions.partner_id', '=', 'partners.id')
+            ->whereNull('investment_submissions.deleted_at')
+            ->whereNull('investment_opportunities.deleted_at')
+            ->select(
+                'partnership_meetings.*',
+                'investment_submissions.id as submission_id',
+                'investment_submissions.proposal_title',
+                'investment_submissions.status as submission_status',
+                'investment_opportunities.title as opportunity_title',
+                'villages.name as village_name',
+                'partners.organization_name',
+                DB::raw('COALESCE(investment_submissions.contact_phone, partners.contact_phone) as contact_phone'),
+                'partners.user_id as partner_user_id'
+            );
+
+        if ($this->scopeService->userHasPermission($user->id, 'proposals.manage')) {
+            $allowed = $this->scopeService->getAllowedVillageIds($user->id);
+            if ($allowed !== null) {
+                $query->whereIn('investment_opportunities.village_id', $allowed);
+            }
+        } else {
+            $query->where('partners.user_id', $user->id);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Jadwal pertemuan kemitraan.',
+            'data' => $query->orderBy('partnership_meetings.scheduled_at')->get(),
+        ]);
+    }
+
+    public function proposeMeeting(Request $request, int $submissionId): JsonResponse
+    {
+        $user = $request->user();
+        $submission = DB::table('investment_submissions')
+            ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
+            ->join('partners', 'investment_submissions.partner_id', '=', 'partners.id')
+            ->where('investment_submissions.id', $submissionId)
+            ->whereNull('investment_submissions.deleted_at')
+            ->select(
+                'investment_submissions.status',
+                'investment_opportunities.village_id',
+                'partners.user_id as partner_user_id'
+            )
+            ->first();
+
+        if (!$submission || (int) $submission->partner_user_id !== (int) $user->id) {
+            return response()->json(['success' => false, 'message' => 'Proposal tidak ditemukan.'], 404);
+        }
+
+        if (in_array($submission->status, ['rejected', 'withdrawn', 'completed'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Jadwal tidak dapat dibuat untuk proposal yang sudah ditutup.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'scheduled_at' => ['required', 'date', 'after:now'],
+            'location_or_link' => ['nullable', 'string', 'max:500'],
+            'agenda' => ['nullable', 'string'],
+        ]);
+
+        $meetingId = DB::transaction(function () use ($submissionId, $user, $validated) {
+            $conversation = DB::table('partnership_conversations')
+                ->where('investment_submission_id', $submissionId)
+                ->first();
+            if (!$conversation) {
+                $conversationId = DB::table('partnership_conversations')->insertGetId([
+                    'investment_submission_id' => $submissionId,
+                    'subject' => $validated['title'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            } else {
+                $conversationId = $conversation->id;
+            }
+
+            return DB::table('partnership_meetings')->insertGetId([
+                'partnership_conversation_id' => $conversationId,
+                'created_by' => $user->id,
+                'title' => $validated['title'],
+                'scheduled_at' => $validated['scheduled_at'],
+                'location_or_link' => $validated['location_or_link'] ?? null,
+                'agenda' => $validated['agenda'] ?? null,
+                'status' => 'proposed',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        $this->notificationService->notifyVillageAdmins(
+            (int) $submission->village_id,
+            (int) $user->id,
+            'partnership_meeting_proposed',
+            'Usulan jadwal pertemuan baru',
+            sprintf('Investor mengusulkan jadwal "%s".', $validated['title']),
+            '/dashboard/pertemuan'
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Usulan jadwal pertemuan berhasil dikirim.',
+            'data' => DB::table('partnership_meetings')->find($meetingId),
+        ], 201);
+    }
+
+    public function updateMeeting(Request $request, int $meetingId): JsonResponse
+    {
+        $user = $request->user();
+        $meeting = DB::table('partnership_meetings')
+            ->join('partnership_conversations', 'partnership_meetings.partnership_conversation_id', '=', 'partnership_conversations.id')
+            ->join('investment_submissions', 'partnership_conversations.investment_submission_id', '=', 'investment_submissions.id')
+            ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
+            ->join('partners', 'investment_submissions.partner_id', '=', 'partners.id')
+            ->where('partnership_meetings.id', $meetingId)
+            ->select(
+                'partnership_meetings.*',
+                'investment_opportunities.village_id',
+                'partners.user_id as partner_user_id'
+            )
+            ->first();
+
+        if (!$meeting) {
+            return response()->json(['success' => false, 'message' => 'Jadwal pertemuan tidak ditemukan.'], 404);
+        }
+
+        if (!$this->scopeService->canAccessVillage($user->id, (int) $meeting->village_id)) {
+            return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(['confirmed', 'rescheduled', 'completed', 'cancelled'])],
+            'scheduled_at' => ['nullable', 'required_if:status,rescheduled', 'date', 'after:now'],
+            'location_or_link' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'agenda' => ['sometimes', 'nullable', 'string'],
+        ]);
+
+        DB::table('partnership_meetings')->where('id', $meetingId)->update(array_merge(
+            $validated,
+            ['updated_at' => now()]
+        ));
+
+        $this->notificationService->notifyUser(
+            (int) $meeting->partner_user_id,
+            'partnership_meeting_updated',
+            'Jadwal pertemuan diperbarui',
+            sprintf('Jadwal "%s" berstatus %s.', $meeting->title, str_replace('_', ' ', $validated['status'])),
+            '/dashboard/pertemuan'
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Jadwal pertemuan berhasil diperbarui.',
+            'data' => DB::table('partnership_meetings')->find($meetingId),
+        ]);
+    }
+
+    public function projects(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $query = DB::table('partnership_projects')
+            ->join('partnership_agreements', 'partnership_projects.partnership_agreement_id', '=', 'partnership_agreements.id')
+            ->join('investment_submissions', 'partnership_agreements.investment_submission_id', '=', 'investment_submissions.id')
+            ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
+            ->join('villages', 'partnership_projects.village_id', '=', 'villages.id')
+            ->join('partners', 'investment_submissions.partner_id', '=', 'partners.id')
+            ->whereNull('partnership_projects.deleted_at')
+            ->whereNull('partnership_agreements.deleted_at')
+            ->whereNull('investment_submissions.deleted_at')
+            ->select(
+                'partnership_projects.*',
+                'partnership_agreements.investment_submission_id as submission_id',
+                'partnership_agreements.duration_period',
+                'investment_submissions.proposal_title',
+                'investment_opportunities.title as opportunity_title',
+                'villages.name as village_name',
+                'partners.organization_name',
+                DB::raw('COALESCE(investment_submissions.contact_phone, partners.contact_phone) as contact_phone'),
+                'partners.user_id as partner_user_id'
+            );
+
+        if ($this->scopeService->userHasPermission($user->id, 'proposals.manage')) {
+            $allowed = $this->scopeService->getAllowedVillageIds($user->id);
+            if ($allowed !== null) {
+                $query->whereIn('partnership_projects.village_id', $allowed);
+            }
+        } else {
+            $query->where('partners.user_id', $user->id);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Daftar proyek kemitraan.',
+            'data' => $query->orderByDesc('partnership_projects.id')->get(),
+        ]);
+    }
+
+    public function storeProject(Request $request, int $submissionId): JsonResponse
+    {
+        $user = $request->user();
+        $submission = DB::table('investment_submissions')
+            ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
+            ->where('investment_submissions.id', $submissionId)
+            ->whereNull('investment_submissions.deleted_at')
+            ->select(
+                'investment_submissions.status',
+                'investment_opportunities.village_id'
+            )
+            ->first();
+
+        if (!$submission) {
+            return response()->json(['success' => false, 'message' => 'Proposal tidak ditemukan.'], 404);
+        }
+
+        if (!$this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
+            return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
+        }
+
+        if ($submission->status !== 'accepted') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Proyek hanya dapat dibuat dari proposal yang disetujui.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'start_date' => ['nullable', 'date'],
+            'target_end_date' => ['nullable', 'date'],
+            'duration_period' => ['nullable', 'string', 'max:255'],
+        ]);
+        if (
+            !empty($validated['start_date'])
+            && !empty($validated['target_end_date'])
+            && $validated['target_end_date'] < $validated['start_date']
+        ) {
+            throw ValidationException::withMessages([
+                'target_end_date' => 'Target selesai tidak boleh sebelum tanggal mulai.',
+            ]);
+        }
+
+        $projectId = DB::transaction(function () use ($submissionId, $submission, $validated) {
+            $lockedSubmission = DB::table('investment_submissions')
+                ->where('id', $submissionId)
+                ->lockForUpdate()
+                ->first();
+            if (!$lockedSubmission || $lockedSubmission->status !== 'accepted') {
+                abort(422, 'Proposal harus disetujui sebelum proyek dibuat.');
+            }
+            $existingProject = DB::table('partnership_agreements')
+                ->join('partnership_projects', 'partnership_agreements.id', '=', 'partnership_projects.partnership_agreement_id')
+                ->where('partnership_agreements.investment_submission_id', $submissionId)
+                ->whereNull('partnership_agreements.deleted_at')
+                ->whereNull('partnership_projects.deleted_at')
+                ->exists();
+            if ($existingProject) {
+                abort(409, 'Proyek untuk proposal ini sudah dibuat.');
+            }
+
+            $now = now();
+            $agreementId = DB::table('partnership_agreements')->insertGetId([
+                'investment_submission_id' => $submissionId,
+                'duration_period' => $validated['duration_period'] ?? null,
+                'agreed_at' => $now->toDateString(),
+                'status' => 'active',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            return DB::table('partnership_projects')->insertGetId([
+                'partnership_agreement_id' => $agreementId,
+                'village_id' => $submission->village_id,
+                'title' => $validated['title'],
+                'description' => $validated['description'] ?? null,
+                'start_date' => $validated['start_date'] ?? null,
+                'target_end_date' => $validated['target_end_date'] ?? null,
+                'status' => 'planning',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        });
+
+        $partnerUserId = DB::table('partners')
+            ->join('investment_submissions', 'partners.id', '=', 'investment_submissions.partner_id')
+            ->where('investment_submissions.id', $submissionId)
+            ->value('partners.user_id');
+        $this->notificationService->notifyUser(
+            $partnerUserId ? (int) $partnerUserId : null,
+            'partnership_project_created',
+            'Proyek kemitraan dibuat',
+            sprintf('Proyek "%s" sudah ditambahkan ke kemitraan Anda.', $validated['title']),
+            '/dashboard/proyek'
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Proyek kemitraan berhasil dibuat.',
+            'data' => DB::table('partnership_projects')->find($projectId),
+        ], 201);
+    }
+
+    public function updateProject(Request $request, int $projectId): JsonResponse
+    {
+        $user = $request->user();
+        $project = DB::table('partnership_projects')
+            ->join('partnership_agreements', 'partnership_projects.partnership_agreement_id', '=', 'partnership_agreements.id')
+            ->where('partnership_projects.id', $projectId)
+            ->whereNull('partnership_projects.deleted_at')
+            ->whereNull('partnership_agreements.deleted_at')
+            ->select(
+                'partnership_projects.*',
+                'partnership_agreements.investment_submission_id',
+                'partnership_projects.village_id'
+            )
+            ->first();
+
+        if (!$project) {
+            return response()->json(['success' => false, 'message' => 'Proyek tidak ditemukan.'], 404);
+        }
+
+        if (!$this->scopeService->canAccessVillage($user->id, (int) $project->village_id)) {
+            return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
+        }
+
+        $validated = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:255'],
+            'description' => ['sometimes', 'nullable', 'string'],
+            'start_date' => ['sometimes', 'nullable', 'date'],
+            'target_end_date' => ['sometimes', 'nullable', 'date'],
+            'status' => ['sometimes', Rule::in(['planning', 'in_progress', 'on_hold', 'completed', 'cancelled'])],
+        ]);
+        if ($validated === []) {
+            return response()->json(['success' => false, 'message' => 'Tidak ada perubahan proyek.'], 422);
+        }
+        $startDate = $validated['start_date'] ?? $project->start_date;
+        $targetEndDate = $validated['target_end_date'] ?? $project->target_end_date;
+        if ($startDate && $targetEndDate && $targetEndDate < $startDate) {
+            throw ValidationException::withMessages([
+                'target_end_date' => 'Target selesai tidak boleh sebelum tanggal mulai.',
+            ]);
+        }
+
+        DB::table('partnership_projects')->where('id', $projectId)->update(array_merge(
+            $validated,
+            ['updated_at' => now()]
+        ));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Proyek kemitraan berhasil diperbarui.',
+            'data' => DB::table('partnership_projects')->find($projectId),
         ]);
     }
 }

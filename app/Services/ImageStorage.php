@@ -26,7 +26,7 @@ class ImageStorage
         }
 
         $path = $directory.'/'.Str::uuid().'.jpg';
-        if (!Storage::disk('public')->put($path, $contents)) {
+        if (!Storage::disk(config('filesystems.media_disk', 'public'))->put($path, $contents)) {
             throw new RuntimeException('Foto tidak dapat disimpan ke penyimpanan publik.');
         }
 

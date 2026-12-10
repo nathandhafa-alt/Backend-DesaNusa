@@ -698,6 +698,96 @@ class AdminCrudAuthorizationTest extends TestCase
         ]);
     }
 
+    public function test_accepted_proposal_can_close_public_opportunity_and_manage_meetings_and_projects(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $investor = User::where('email', 'mitra@desanusa.id')->firstOrFail();
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
+
+        Sanctum::actingAs($superAdmin);
+        $opportunity = $this->postJson('/api/opportunities', [
+            'village_id' => $villageId,
+            'title' => 'Kemitraan Wisata Berkelanjutan',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
+            'status' => 'published',
+        ])->assertCreated();
+        $opportunityId = (int) $opportunity->json('data.id');
+
+        Sanctum::actingAs($investor);
+        $proposal = $this->postJson("/api/opportunities/{$opportunityId}/submissions", [
+            'proposal_title' => 'Proposal Wisata Berkelanjutan',
+            'contact_phone' => '+6281234567890',
+        ])->assertCreated();
+        $submissionId = (int) $proposal->json('data.id');
+
+        $this->postJson("/api/submissions/{$submissionId}/close-opportunity")
+            ->assertForbidden();
+
+        Sanctum::actingAs($villageAdmin);
+        $this->postJson("/api/submissions/{$submissionId}/review", [
+            'status' => 'accepted',
+        ])->assertOk();
+        $this->postJson("/api/submissions/{$submissionId}/close-opportunity")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'closed');
+        $this->assertDatabaseHas('investment_opportunities', [
+            'id' => $opportunityId,
+            'status' => 'closed',
+        ]);
+        $this->getJson('/api/opportunities?search=Kemitraan%20Wisata%20Berkelanjutan')
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $opportunityId,
+                'status' => 'closed',
+            ]);
+
+        Sanctum::actingAs($investor);
+        $this->postJson("/api/opportunities/{$opportunityId}/submissions", [
+            'proposal_title' => 'Proposal berikutnya',
+            'contact_phone' => '+6281234567890',
+        ])->assertNotFound();
+        $meeting = $this->postJson("/api/submissions/{$submissionId}/meetings", [
+            'title' => 'Pertemuan awal kemitraan',
+            'scheduled_at' => now()->addWeek()->format('Y-m-d H:i:s'),
+            'location_or_link' => 'Kantor Desa',
+            'agenda' => 'Membahas rencana pelaksanaan.',
+        ])->assertCreated();
+        $meetingId = (int) $meeting->json('data.id');
+
+        Sanctum::actingAs($villageAdmin);
+        $this->getJson('/api/meetings')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'proposed');
+        $this->patchJson("/api/meetings/{$meetingId}", [
+            'status' => 'confirmed',
+        ])->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $project = $this->postJson("/api/submissions/{$submissionId}/projects", [
+            'title' => 'Pengembangan Wisata Berkelanjutan',
+            'description' => 'Penataan layanan wisata desa.',
+            'start_date' => now()->addWeeks(2)->toDateString(),
+            'target_end_date' => now()->addMonths(6)->toDateString(),
+            'duration_period' => '6 bulan',
+        ])->assertCreated();
+        $projectId = (int) $project->json('data.id');
+
+        Sanctum::actingAs($investor);
+        $this->getJson('/api/meetings')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'confirmed');
+        $this->getJson('/api/projects')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $projectId)
+            ->assertJsonPath('data.0.title', 'Pengembangan Wisata Berkelanjutan');
+
+        Sanctum::actingAs($villageAdmin);
+        $this->patchJson("/api/projects/{$projectId}", [
+            'status' => 'in_progress',
+        ])->assertOk()->assertJsonPath('data.status', 'in_progress');
+    }
+
     public function test_notification_actions_are_limited_to_the_authenticated_user(): void
     {
         $this->seed();

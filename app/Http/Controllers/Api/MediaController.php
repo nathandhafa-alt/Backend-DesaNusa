@@ -17,7 +17,7 @@ class MediaController extends Controller
         }
 
         $path = $directory.'/'.$filename;
-        $storage = Storage::disk('public');
+        $storage = Storage::disk(config('filesystems.media_disk', 'public'));
         if (!$storage->exists($path)) {
             return response()->json(['success' => false, 'message' => 'Foto tidak ditemukan.'], 404);
         }

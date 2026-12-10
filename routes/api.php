@@ -140,6 +140,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/opportunities/{opportunityId}/submissions', [InvestmentPartnershipController::class, 'submitProposal'])->middleware('permission:proposals.submit');
     Route::get('/submissions', [InvestmentPartnershipController::class, 'submissions']);
     Route::post('/submissions/{submissionId}/review', [InvestmentPartnershipController::class, 'reviewSubmission'])->middleware('permission:proposals.manage');
+    Route::post('/submissions/{submissionId}/close-opportunity', [InvestmentPartnershipController::class, 'closeAcceptedOpportunity'])->middleware('permission:proposals.manage');
+    Route::get('/meetings', [InvestmentPartnershipController::class, 'meetings']);
+    Route::post('/submissions/{submissionId}/meetings', [InvestmentPartnershipController::class, 'proposeMeeting'])->middleware('permission:proposals.submit');
+    Route::patch('/meetings/{meetingId}', [InvestmentPartnershipController::class, 'updateMeeting'])->middleware('permission:proposals.manage');
+    Route::get('/projects', [InvestmentPartnershipController::class, 'projects']);
+    Route::post('/submissions/{submissionId}/projects', [InvestmentPartnershipController::class, 'storeProject'])->middleware('permission:proposals.manage');
+    Route::patch('/projects/{projectId}', [InvestmentPartnershipController::class, 'updateProject'])->middleware('permission:proposals.manage');
 
     // Pengaduan & Berita CRUD
     Route::get('/complaints', [ComplaintAndNewsController::class, 'complaints'])->middleware('permission:complaints.manage');
