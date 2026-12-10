@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -26,17 +27,22 @@ class ImageStorage
         }
 
         $disk = config('filesystems.media_disk', 'public');
+        $path = $directory.'/'.Str::uuid().'.jpg';
         if (
             config('app.env') === 'production'
             && $disk === 'public'
             && !config('filesystems.media_root')
         ) {
-            throw new RuntimeException(
-                'Penyimpanan foto produksi belum persisten. Pasang Railway Volume atau konfigurasi MEDIA_FILESYSTEM_DISK ke penyimpanan S3.'
-            );
+            DB::table('media_files')->insert([
+                'path' => $path,
+                'content' => base64_encode($contents),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $path;
         }
 
-        $path = $directory.'/'.Str::uuid().'.jpg';
         if (!Storage::disk($disk)->put($path, $contents)) {
             throw new RuntimeException('Foto tidak dapat disimpan ke penyimpanan publik.');
         }
