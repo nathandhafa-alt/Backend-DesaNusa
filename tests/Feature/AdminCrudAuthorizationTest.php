@@ -472,6 +472,17 @@ class AdminCrudAuthorizationTest extends TestCase
         ]);
     }
 
+    public function test_umkm_category_catalog_is_populated_for_forms(): void
+    {
+        $this->getJson('/api/umkm-categories')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonFragment(['name' => 'Kerajinan'])
+            ->assertJsonFragment(['name' => 'Kuliner'])
+            ->assertJsonFragment(['name' => 'Makanan Olahan'])
+            ->assertJsonFragment(['name' => 'Minuman']);
+    }
+
     public function test_village_admin_only_lists_villages_in_its_scope(): void
     {
         $this->seed();
