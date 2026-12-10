@@ -4,16 +4,21 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\ImageStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AdminManagementController extends Controller
 {
-    public function __construct(private readonly AccessScopeService $scopeService)
+    public function __construct(
+        private readonly AccessScopeService $scopeService,
+        private readonly ImageStorage $imageStorage
+    )
     {
     }
 
@@ -1157,6 +1162,7 @@ class AdminManagementController extends Controller
             'district_id' => ['required', 'integer', 'exists:districts,id'],
             'code' => ['required', 'string', 'max:25', 'unique:villages,code'],
             'name' => ['required', 'string', 'max:255'],
+            'image' => ['required', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'is_active' => ['nullable', 'boolean'],
             'history' => ['nullable', 'string'],
             'vision' => ['nullable', 'string'],
@@ -1203,7 +1209,8 @@ class AdminManagementController extends Controller
         }
 
         $now = now();
-        $id = DB::transaction(function () use ($validated, $now) {
+        $imagePath = $this->imageStorage->storeJpegDataUrl($validated['image'], 'villages');
+        $id = DB::transaction(function () use ($validated, $now, $imagePath) {
             $villageId = DB::table('villages')->insertGetId([
                 'district_id' => $validated['district_id'],
                 'code' => $validated['code'],
@@ -1216,6 +1223,7 @@ class AdminManagementController extends Controller
             DB::table('village_profiles')->insert([
                 'village_id' => $villageId,
                 'village_name' => $validated['name'],
+                'image' => $imagePath,
                 'history' => $validated['history'] ?? null,
                 'vision' => $validated['vision'] ?? null,
                 'mission' => $validated['mission'] ?? null,
@@ -1252,6 +1260,7 @@ class AdminManagementController extends Controller
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'image' => ['sometimes', 'required', 'string', 'max:1500000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'province_id' => ['sometimes', 'required', 'integer', 'exists:provinces,id'],
             'regency_id' => ['sometimes', 'required', 'integer', 'exists:regencies,id'],
             'district_id' => ['sometimes', 'required', 'integer', 'exists:districts,id'],
@@ -1294,6 +1303,23 @@ class AdminManagementController extends Controller
                 'message' => 'Kecamatan harus berada di kabupaten/kota dan provinsi yang dipilih.',
                 'errors' => ['district_id' => ['Kombinasi wilayah tidak sesuai.']],
             ], 422);
+        }
+
+        $profile = DB::table('village_profiles')
+            ->where('village_id', $id)
+            ->whereNull('deleted_at')
+            ->orderByRaw("CASE WHEN status = 'draft' THEN 0 WHEN status = 'published' THEN 1 ELSE 2 END")
+            ->orderByDesc('id')
+            ->first();
+        if (empty($validated['image'] ?? null)) {
+            if (empty($profile->image ?? null)) {
+                throw ValidationException::withMessages([
+                    'image' => ['Foto desa wajib diunggah sebelum menyimpan data desa.'],
+                ]);
+            }
+            $validated['image'] = $profile->image;
+        } else {
+            $validated['image'] = $this->imageStorage->storeJpegDataUrl($validated['image'], 'villages');
         }
 
         $villageFields = array_intersect_key($validated, array_flip(['name', 'is_active', 'district_id']));

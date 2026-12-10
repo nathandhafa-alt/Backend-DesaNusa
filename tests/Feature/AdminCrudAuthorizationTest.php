@@ -236,6 +236,7 @@ class AdminCrudAuthorizationTest extends TestCase
     public function test_super_admin_requires_public_email_without_creating_admin_accounts(): void
     {
         $this->seed();
+        Storage::fake('public');
         $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
         $region = DB::table('districts')
             ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
@@ -250,6 +251,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'district_id' => $region->district_id,
             'code' => '3399999001',
             'name' => 'Desa Baru',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
             'area_hectares' => 12,
             'population_count' => 100,
             'hamlet_count' => 2,
@@ -890,6 +892,7 @@ class AdminCrudAuthorizationTest extends TestCase
     public function test_super_admin_creates_a_village_with_its_initial_profile(): void
     {
         $this->seed();
+        Storage::fake('public');
         $districtId = (int) DB::table('districts')->value('id');
         $region = DB::table('districts')
             ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
@@ -904,6 +907,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'district_id' => $districtId,
             'code' => '3304090097',
             'name' => 'Desa Profil Lengkap',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
             'area_hectares' => 125.5,
             'population_count' => 1200,
             'hamlet_count' => 4,
@@ -919,11 +923,20 @@ class AdminCrudAuthorizationTest extends TestCase
 
         $payload['latitude'] = -7.1234567;
         $payload['longitude'] = 110.1234567;
+        $withoutImage = $payload;
+        unset($withoutImage['image']);
+        $this->postJson('/api/admin/villages', $withoutImage)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image']);
+
         $response = $this->postJson('/api/admin/villages', $payload)->assertCreated();
 
         $villageId = (int) $response->json('data.id');
+        $imagePath = (string) DB::table('village_profiles')->where('village_id', $villageId)->value('image');
+        Storage::disk('public')->assertExists($imagePath);
         $this->assertDatabaseHas('village_profiles', [
             'village_id' => $villageId,
+            'image' => $imagePath,
             'address' => 'Jl. Desa No. 1',
             'population_count' => 1200,
             'latitude' => -7.1234567,
@@ -931,6 +944,17 @@ class AdminCrudAuthorizationTest extends TestCase
             'maps_url' => 'https://www.google.com/maps/place/Desa+Profil+Lengkap',
             'status' => 'published',
         ]);
+
+        DB::table('village_profiles')->where('village_id', $villageId)->update(['image' => null]);
+        $this->putJson("/api/admin/villages/{$villageId}", ['name' => 'Desa Tanpa Foto'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image']);
+        $this->putJson("/api/admin/villages/{$villageId}", [
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
+        ])->assertOk();
+        $updatedImagePath = (string) DB::table('village_profiles')->where('village_id', $villageId)->value('image');
+        Storage::disk('public')->assertExists($updatedImagePath);
+
         $this->getJson('/api/villages?search=Desa%20Baru&per_page=100')
             ->assertOk()
             ->assertJsonMissing(['id' => $villageId]);
