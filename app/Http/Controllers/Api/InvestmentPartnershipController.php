@@ -6,22 +6,24 @@ use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
 use App\Services\ImageStorage;
 use App\Services\NotificationService;
+use App\Services\ProposalDocumentStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class InvestmentPartnershipController extends Controller
 {
     public function __construct(
         private readonly AccessScopeService $scopeService,
         private readonly NotificationService $notificationService,
-        private readonly ImageStorage $imageStorage
-    )
-    {
-    }
+        private readonly ImageStorage $imageStorage,
+        private readonly ProposalDocumentStorage $documentStorage
+    ) {}
 
     public function opportunities(Request $request): JsonResponse
     {
@@ -35,9 +37,9 @@ class InvestmentPartnershipController extends Controller
                 'investment_categories.name as category_name'
             );
 
-        if (!$request->boolean('all_status')) {
+        if (! $request->boolean('all_status')) {
             $query->whereIn('investment_opportunities.status', ['published', 'closed']);
-        } elseif (!$request->user()) {
+        } elseif (! $request->user()) {
             return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
         } else {
             $allowed = $this->scopeService->getAllowedVillageIds($request->user()->id);
@@ -101,7 +103,7 @@ class InvestmentPartnershipController extends Controller
             'status' => ['nullable', Rule::in(['draft', 'review', 'published', 'closed', 'archived'])],
         ]);
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $validated['village_id'])) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $validated['village_id'])) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
@@ -151,11 +153,11 @@ class InvestmentPartnershipController extends Controller
         $user = $request->user();
         $existing = DB::table('investment_opportunities')->where('id', $id)->whereNull('deleted_at')->first();
 
-        if (!$existing) {
+        if (! $existing) {
             return response()->json(['success' => false, 'message' => 'Peluang tidak ditemukan.'], 404);
         }
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $existing->village_id)) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $existing->village_id)) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
@@ -169,7 +171,7 @@ class InvestmentPartnershipController extends Controller
             'status' => ['sometimes', Rule::in(['draft', 'review', 'published', 'closed', 'archived'])],
         ]);
 
-        if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
+        if (! $this->scopeService->userHasPermission($user->id, 'regions.manage')) {
             $validated['status'] = 'review';
         }
         if (isset($validated['image'])) {
@@ -199,11 +201,11 @@ class InvestmentPartnershipController extends Controller
         $user = $request->user();
         $existing = DB::table('investment_opportunities')->where('id', $id)->whereNull('deleted_at')->first();
 
-        if (!$existing) {
+        if (! $existing) {
             return response()->json(['success' => false, 'message' => 'Peluang tidak ditemukan.'], 404);
         }
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $existing->village_id)) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $existing->village_id)) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
@@ -228,7 +230,7 @@ class InvestmentPartnershipController extends Controller
             ->select('investment_opportunities.*', 'villages.name as village_name')
             ->first();
 
-        if (!$opportunity) {
+        if (! $opportunity) {
             return response()->json(['success' => false, 'message' => 'Peluang tidak tersedia.'], 404);
         }
 
@@ -238,6 +240,7 @@ class InvestmentPartnershipController extends Controller
             'contact_phone' => ['required', 'string', 'max:30', 'regex:/^\+?(?=(?:\D*\d){8,15}\D*$)[0-9\s().-]{8,30}$/'],
             'description' => ['nullable', 'string'],
             'support_form' => ['nullable', 'string'],
+            'support_file' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:5120'],
             'execution_plan' => ['nullable', 'string'],
             'financing_plan' => ['nullable', 'string'],
             'notes' => ['nullable', 'string'],
@@ -245,9 +248,10 @@ class InvestmentPartnershipController extends Controller
 
         $now = now();
 
-        $submissionId = DB::transaction(function () use ($user, $opportunityId, $validated, $now) {
+        $supportFile = $request->file('support_file');
+        $submissionId = DB::transaction(function () use ($user, $opportunityId, $validated, $supportFile, $now) {
             $partner = DB::table('partners')->where('user_id', $user->id)->first();
-            if (!$partner) {
+            if (! $partner) {
                 $partnerId = DB::table('partners')->insertGetId([
                     'user_id' => $user->id,
                     'organization_name' => $validated['organization_name'] ?? $user->name,
@@ -275,6 +279,21 @@ class InvestmentPartnershipController extends Controller
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+
+            if ($supportFile) {
+                $document = $this->documentStorage->store($supportFile);
+                DB::table('proposal_documents')->insert([
+                    'investment_submission_id' => $subId,
+                    'uploaded_by' => $user->id,
+                    'title' => 'Dokumen pendukung',
+                    'disk' => $document['disk'],
+                    'path' => $document['path'],
+                    'file_name' => $document['file_name'],
+                    'file_size' => $document['file_size'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
 
             DB::table('submission_status_histories')->insert([
                 'investment_submission_id' => $subId,
@@ -364,10 +383,79 @@ class InvestmentPartnershipController extends Controller
             $query->where('partners.user_id', $user->id);
         }
 
+        $submissions = $query->orderByDesc('investment_submissions.id')->get();
+        $documents = DB::table('proposal_documents')
+            ->whereIn('investment_submission_id', $submissions->pluck('id'))
+            ->orderBy('id')
+            ->get()
+            ->groupBy('investment_submission_id');
+
+        $submissions->each(function ($submission) use ($documents) {
+            $submission->documents = ($documents->get($submission->id) ?? collect())
+                ->map(fn ($document) => [
+                    'id' => (string) $document->id,
+                    'file_name' => $document->file_name,
+                    'file_size' => (int) $document->file_size,
+                ])
+                ->values();
+        });
+
         return response()->json([
             'success' => true,
             'message' => 'Daftar pengajuan proposal kemitraan.',
-            'data' => $query->orderByDesc('investment_submissions.id')->get(),
+            'data' => $submissions,
+        ]);
+    }
+
+    public function showProposalDocument(Request $request, int $submissionId, int $documentId): Response|JsonResponse
+    {
+        $submission = DB::table('investment_submissions')
+            ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
+            ->join('partners', 'investment_submissions.partner_id', '=', 'partners.id')
+            ->where('investment_submissions.id', $submissionId)
+            ->whereNull('investment_submissions.deleted_at')
+            ->select('investment_opportunities.village_id', 'partners.user_id as partner_user_id')
+            ->first();
+
+        if (! $submission) {
+            return response()->json(['success' => false, 'message' => 'Proposal tidak ditemukan.'], 404);
+        }
+
+        $isOwner = (int) $submission->partner_user_id === (int) $request->user()->id;
+        $isAuthorizedAdmin = $this->scopeService->userHasPermission($request->user()->id, 'proposals.manage')
+            && $this->scopeService->canAccessVillage($request->user()->id, (int) $submission->village_id);
+        if (! $isOwner && ! $isAuthorizedAdmin) {
+            return response()->json(['success' => false, 'message' => 'Anda tidak memiliki akses ke dokumen proposal ini.'], 403);
+        }
+
+        $document = DB::table('proposal_documents')
+            ->where('id', $documentId)
+            ->where('investment_submission_id', $submissionId)
+            ->first();
+        if (! $document || ! preg_match('/\Aproposal-documents\/[a-f0-9-]+\.(pdf|doc|docx)\z/i', $document->path)) {
+            return response()->json(['success' => false, 'message' => 'Dokumen proposal tidak ditemukan.'], 404);
+        }
+
+        $contents = $this->documentStorage->read($document->disk, $document->path);
+        if ($contents === null) {
+            return response()->json(['success' => false, 'message' => 'File dokumen tidak tersedia.'], 404);
+        }
+
+        $extension = strtolower(pathinfo($document->path, PATHINFO_EXTENSION));
+        $contentType = match ($extension) {
+            'pdf' => 'application/pdf',
+            'doc' => 'application/msword',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        };
+        $disposition = $extension === 'pdf' ? 'inline' : 'attachment';
+        $fileName = basename(str_replace('\\', '/', $document->file_name));
+        $fallbackName = Str::ascii($fileName) ?: 'dokumen.'.$extension;
+
+        return response($contents, 200, [
+            'Content-Type' => $contentType,
+            'Content-Disposition' => HeaderUtils::makeDisposition($disposition, $fileName, $fallbackName),
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -380,11 +468,11 @@ class InvestmentPartnershipController extends Controller
             ->select('investment_submissions.*', 'investment_opportunities.village_id')
             ->first();
 
-        if (!$submission) {
+        if (! $submission) {
             return response()->json(['success' => false, 'message' => 'Pengajuan tidak ditemukan.'], 404);
         }
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
@@ -452,11 +540,11 @@ class InvestmentPartnershipController extends Controller
             )
             ->first();
 
-        if (!$submission) {
+        if (! $submission) {
             return response()->json(['success' => false, 'message' => 'Proposal tidak ditemukan.'], 404);
         }
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
@@ -532,7 +620,7 @@ class InvestmentPartnershipController extends Controller
             )
             ->first();
 
-        if (!$submission || (int) $submission->partner_user_id !== (int) $user->id) {
+        if (! $submission || (int) $submission->partner_user_id !== (int) $user->id) {
             return response()->json(['success' => false, 'message' => 'Proposal tidak ditemukan.'], 404);
         }
 
@@ -554,7 +642,7 @@ class InvestmentPartnershipController extends Controller
             $conversation = DB::table('partnership_conversations')
                 ->where('investment_submission_id', $submissionId)
                 ->first();
-            if (!$conversation) {
+            if (! $conversation) {
                 $conversationId = DB::table('partnership_conversations')->insertGetId([
                     'investment_submission_id' => $submissionId,
                     'subject' => $validated['title'],
@@ -610,11 +698,11 @@ class InvestmentPartnershipController extends Controller
             )
             ->first();
 
-        if (!$meeting) {
+        if (! $meeting) {
             return response()->json(['success' => false, 'message' => 'Jadwal pertemuan tidak ditemukan.'], 404);
         }
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $meeting->village_id)) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $meeting->village_id)) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
@@ -698,11 +786,11 @@ class InvestmentPartnershipController extends Controller
             )
             ->first();
 
-        if (!$submission) {
+        if (! $submission) {
             return response()->json(['success' => false, 'message' => 'Proposal tidak ditemukan.'], 404);
         }
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $submission->village_id)) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 
@@ -721,8 +809,8 @@ class InvestmentPartnershipController extends Controller
             'duration_period' => ['nullable', 'string', 'max:255'],
         ]);
         if (
-            !empty($validated['start_date'])
-            && !empty($validated['target_end_date'])
+            ! empty($validated['start_date'])
+            && ! empty($validated['target_end_date'])
             && $validated['target_end_date'] < $validated['start_date']
         ) {
             throw ValidationException::withMessages([
@@ -735,7 +823,7 @@ class InvestmentPartnershipController extends Controller
                 ->where('id', $submissionId)
                 ->lockForUpdate()
                 ->first();
-            if (!$lockedSubmission || $lockedSubmission->status !== 'accepted') {
+            if (! $lockedSubmission || $lockedSubmission->status !== 'accepted') {
                 abort(422, 'Proposal harus disetujui sebelum proyek dibuat.');
             }
             $existingProject = DB::table('partnership_agreements')
@@ -805,11 +893,11 @@ class InvestmentPartnershipController extends Controller
             )
             ->first();
 
-        if (!$project) {
+        if (! $project) {
             return response()->json(['success' => false, 'message' => 'Proyek tidak ditemukan.'], 404);
         }
 
-        if (!$this->scopeService->canAccessVillage($user->id, (int) $project->village_id)) {
+        if (! $this->scopeService->canAccessVillage($user->id, (int) $project->village_id)) {
             return response()->json(['success' => false, 'message' => 'Scope wilayah tidak sesuai.'], 403);
         }
 

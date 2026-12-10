@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AdminManagementController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ComplaintAndNewsController;
@@ -11,6 +10,7 @@ use App\Http\Controllers\Api\RegionAndVillageController;
 use App\Http\Controllers\Api\TourismController;
 use App\Http\Controllers\Api\UmkmController;
 use App\Http\Controllers\Api\VillagePotentialController;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/health', fn () => response()->json(['success' => true, 'message' => 'DESANUSA API is running']));
 Route::get('/media/{directory}/{filename}', [MediaController::class, 'show'])
@@ -140,6 +140,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/opportunities/{opportunityId}/submissions', [InvestmentPartnershipController::class, 'submitProposal'])->middleware('permission:proposals.submit');
     Route::get('/submissions', [InvestmentPartnershipController::class, 'submissions']);
     Route::post('/submissions/{submissionId}/review', [InvestmentPartnershipController::class, 'reviewSubmission'])->middleware('permission:proposals.manage');
+    Route::get('/submissions/{submissionId}/documents/{documentId}', [InvestmentPartnershipController::class, 'showProposalDocument']);
     Route::post('/submissions/{submissionId}/close-opportunity', [InvestmentPartnershipController::class, 'closeAcceptedOpportunity'])->middleware('permission:proposals.manage');
     Route::get('/meetings', [InvestmentPartnershipController::class, 'meetings']);
     Route::post('/submissions/{submissionId}/meetings', [InvestmentPartnershipController::class, 'proposeMeeting'])->middleware('permission:proposals.submit');

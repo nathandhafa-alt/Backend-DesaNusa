@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Database\Seeders\CentralJavaLegacyVillageCleanupSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -183,8 +186,8 @@ class AdminCrudAuthorizationTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        app(\Database\Seeders\CentralJavaLegacyVillageCleanupSeeder::class)->run();
-        app(\Database\Seeders\CentralJavaLegacyVillageCleanupSeeder::class)->run();
+        app(CentralJavaLegacyVillageCleanupSeeder::class)->run();
+        app(CentralJavaLegacyVillageCleanupSeeder::class)->run();
 
         $this->assertDatabaseHas('villages', ['id' => $legacyId, 'is_active' => false]);
         $this->assertDatabaseHas('user_village_assignments', [
@@ -665,12 +668,36 @@ class AdminCrudAuthorizationTest extends TestCase
             'proposal_title' => 'Proposal kemitraan penguji',
             'contact_phone' => 'hubungi saya',
         ])->assertUnprocessable()->assertJsonValidationErrors(['contact_phone']);
-        $proposal = $this->postJson($proposalEndpoint, [
+
+        $this->withHeaders(['Accept' => 'application/json'])->post($proposalEndpoint, [
             'proposal_title' => 'Proposal kemitraan penguji',
             'contact_phone' => '+6281234567890',
+            'support_file' => UploadedFile::fake()->createWithContent('lampiran.exe', 'invalid'),
+        ])->assertUnprocessable()->assertJsonValidationErrors(['support_file']);
+
+        config([
+            'app.env' => 'production',
+            'filesystems.media_disk' => 'public',
+            'filesystems.media_root' => null,
+        ]);
+        $proposal = $this->post($proposalEndpoint, [
+            'proposal_title' => 'Proposal kemitraan penguji',
+            'contact_phone' => '+6281234567890',
+            'support_file' => UploadedFile::fake()->createWithContent(
+                'Rencana-Kerja.pdf',
+                "%PDF-1.4\nDokumen rencana kerja\n%%EOF"
+            ),
         ])->assertCreated();
+        $proposalId = (int) $proposal->json('data.id');
+        $document = DB::table('proposal_documents')
+            ->where('investment_submission_id', $proposalId)
+            ->first();
+        $this->assertNotNull($document);
+        $this->assertSame('Rencana-Kerja.pdf', $document->file_name);
+        $this->assertSame('database', $document->disk);
+        $this->assertDatabaseHas('media_files', ['path' => $document->path]);
         $this->assertDatabaseHas('investment_submissions', [
-            'id' => $proposal->json('data.id'),
+            'id' => $proposalId,
             'contact_phone' => '+6281234567890',
         ]);
 
@@ -690,17 +717,29 @@ class AdminCrudAuthorizationTest extends TestCase
         Sanctum::actingAs($villageAdmin);
         $this->getJson('/api/submissions')
             ->assertOk()
-            ->assertJsonPath('data.0.contact_phone', '+6281234567890');
-        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+            ->assertJsonPath('data.0.contact_phone', '+6281234567890')
+            ->assertJsonPath('data.0.documents.0.file_name', 'Rencana-Kerja.pdf');
+
+        $documentEndpoint = "/api/submissions/{$proposalId}/documents/{$document->id}";
+        Sanctum::actingAs(User::where('email', 'provinsi@desanusa.id')->firstOrFail());
+        $this->get($documentEndpoint)->assertForbidden();
+
+        Sanctum::actingAs($villageAdmin);
+        $this->get($documentEndpoint)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertSeeText('Dokumen rencana kerja');
+
+        $this->postJson('/api/submissions/'.$proposalId.'/review', [
             'status' => 'under_review',
         ])->assertOk();
-        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+        $this->postJson('/api/submissions/'.$proposalId.'/review', [
             'status' => 'completed',
         ])->assertUnprocessable()->assertJsonValidationErrors(['notes']);
-        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+        $this->postJson('/api/submissions/'.$proposalId.'/review', [
             'status' => 'accepted',
         ])->assertOk();
-        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+        $this->postJson('/api/submissions/'.$proposalId.'/review', [
             'status' => 'completed',
             'notes' => 'Kesepakatan selesai dan laporan sudah diverifikasi.',
         ])->assertOk();
@@ -809,7 +848,7 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->seed();
         $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
         $provinceAdmin = User::where('email', 'provinsi@desanusa.id')->firstOrFail();
-        $notificationId = (string) \Illuminate\Support\Str::uuid();
+        $notificationId = (string) Str::uuid();
         DB::table('notifications')->insert([
             'id' => $notificationId,
             'type' => 'test',
