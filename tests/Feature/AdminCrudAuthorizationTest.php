@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -409,6 +410,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'village_id' => $villageId,
             'name' => 'Kecap Kambang Mas',
             'image' => 'data:image/jpeg;base64,ZmFrZQ==',
+            'contact_whatsapp' => '08123456789',
         ])->assertCreated()
             ->assertJsonPath('data.owner_id', null)
             ->assertJsonPath('data.verification_status', 'verified')
@@ -421,10 +423,12 @@ class AdminCrudAuthorizationTest extends TestCase
             'owner_id' => null,
             'name' => 'Kecap Kambang Mas',
             'umkm_category_id' => null,
-            'contact_phone' => null,
+            'contact_whatsapp' => '08123456789',
             'verification_status' => 'verified',
             'status' => 'published',
         ]);
+        $this->assertFalse(Schema::hasColumn('umkms', 'contact_phone'));
+        $this->assertTrue(Schema::hasColumn('umkms', 'contact_whatsapp'));
         $this->assertDatabaseHas('umkm_verifications', [
             'umkm_id' => $umkmId,
             'verified_by' => $villageAdmin->id,

@@ -207,8 +207,7 @@ class UmkmController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'image' => ['required', 'string', 'max:8000000'],
-            'contact_phone' => ['nullable', 'string', 'max:30'],
-            'contact_whatsapp' => ['nullable', 'string', 'max:30'],
+            'contact_whatsapp' => ['nullable', 'string', 'max:30', 'regex:/^\+?(?=(?:\D*\d){8,15}\D*$)[0-9\s().-]{8,30}$/'],
             'external_link' => ['nullable', 'url', 'max:255'],
         ]);
         $villageId = (int) $validated['village_id'];
@@ -240,7 +239,6 @@ class UmkmController extends Controller
                 'address' => $validated['address'] ?? null,
                 'latitude' => $validated['latitude'] ?? null,
                 'longitude' => $validated['longitude'] ?? null,
-                'contact_phone' => $validated['contact_phone'] ?? null,
                 'contact_whatsapp' => $validated['contact_whatsapp'] ?? null,
                 'external_link' => $validated['external_link'] ?? null,
                 'verification_status' => 'pending',
@@ -283,8 +281,7 @@ class UmkmController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'image' => ['required', 'string', 'max:8000000'],
-            'contact_phone' => ['nullable', 'string', 'max:30'],
-            'contact_whatsapp' => ['nullable', 'string', 'max:30'],
+            'contact_whatsapp' => ['nullable', 'string', 'max:30', 'regex:/^\+?(?=(?:\D*\d){8,15}\D*$)[0-9\s().-]{8,30}$/'],
             'external_link' => ['nullable', 'url', 'max:255'],
         ]);
         $villageId = (int) $validated['village_id'];
@@ -323,7 +320,6 @@ class UmkmController extends Controller
                 'address' => $validated['address'] ?? null,
                 'latitude' => $validated['latitude'] ?? null,
                 'longitude' => $validated['longitude'] ?? null,
-                'contact_phone' => $validated['contact_phone'] ?? null,
                 'contact_whatsapp' => $validated['contact_whatsapp'] ?? null,
                 'external_link' => $validated['external_link'] ?? null,
                 'verification_status' => 'verified',
@@ -383,8 +379,7 @@ class UmkmController extends Controller
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
-            'contact_phone' => ['nullable', 'string', 'max:30'],
-            'contact_whatsapp' => ['nullable', 'string', 'max:30'],
+            'contact_whatsapp' => ['nullable', 'string', 'max:30', 'regex:/^\+?(?=(?:\D*\d){8,15}\D*$)[0-9\s().-]{8,30}$/'],
             'external_link' => ['nullable', 'url', 'max:255'],
             'image' => ['nullable', 'string', 'max:8000000'],
             'status' => ['sometimes', 'string', Rule::in(['draft', 'published', 'archived'])],
