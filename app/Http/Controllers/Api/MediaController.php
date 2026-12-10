@@ -11,7 +11,7 @@ class MediaController extends Controller
 {
     public function show(string $directory, string $filename): StreamedResponse|JsonResponse
     {
-        if (!in_array($directory, ['tourism', 'villages', 'umkm', 'products', 'news', 'opportunities'], true)
+        if (!in_array($directory, ['tourism', 'villages', 'potentials', 'umkm', 'products', 'news', 'opportunities'], true)
             || !preg_match('/\A[a-f0-9-]+\.jpg\z/i', $filename)) {
             return response()->json(['success' => false, 'message' => 'Foto tidak ditemukan.'], 404);
         }

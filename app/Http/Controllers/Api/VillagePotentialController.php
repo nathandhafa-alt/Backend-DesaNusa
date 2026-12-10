@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\ImageStorage;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class VillagePotentialController extends Controller
 
     public function __construct(
         private readonly AccessScopeService $scopeService,
+        private readonly ImageStorage $imageStorage,
         private readonly NotificationService $notificationService
     )
     {
@@ -122,6 +124,7 @@ class VillagePotentialController extends Controller
             'village_id' => ['required', 'integer', 'exists:villages,id'],
             'title' => ['required', 'string', 'max:255'],
             'category' => ['required', 'string', Rule::in(self::CATEGORIES)],
+            'image' => ['required', 'string', 'max:8000000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'description' => ['nullable', 'string'],
             'current_condition' => ['nullable', 'string'],
             'development_status' => ['nullable', 'string', 'max:100'],
@@ -144,12 +147,14 @@ class VillagePotentialController extends Controller
         $now = now();
         $slugBase = Str::slug($validated['title']) ?: 'potensi-desa';
         $slug = $slugBase.'-'.Str::lower(Str::random(6));
+        $imagePath = $this->imageStorage->storeJpegDataUrl($validated['image'], 'potentials');
 
         $payload = [
             'village_id' => $villageId,
             'title' => $validated['title'],
             'slug' => $slug,
             'category' => $validated['category'],
+            'image' => $imagePath,
             'description' => $validated['description'] ?? null,
             'current_condition' => $validated['current_condition'] ?? null,
             'development_status' => $validated['development_status'] ?? null,
@@ -216,6 +221,7 @@ class VillagePotentialController extends Controller
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'category' => ['sometimes', 'required', 'string', Rule::in(self::CATEGORIES)],
+            'image' => ['sometimes', 'required', 'string', 'max:8000000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'description' => ['nullable', 'string'],
             'current_condition' => ['nullable', 'string'],
             'development_status' => ['nullable', 'string', 'max:100'],
@@ -229,6 +235,9 @@ class VillagePotentialController extends Controller
 
         if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
             $validated['status'] = 'draft';
+        }
+        if (isset($validated['image'])) {
+            $validated['image'] = $this->imageStorage->storeJpegDataUrl($validated['image'], 'potentials');
         }
         $payload = array_merge($validated, ['updated_at' => now()]);
         DB::table('village_potentials')->where('id', $id)->update($payload);

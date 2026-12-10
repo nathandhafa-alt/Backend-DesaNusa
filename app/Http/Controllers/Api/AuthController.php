@@ -17,6 +17,9 @@ class AuthController extends Controller
     {
         // Role "masyarakat" dihapus; pendaftaran mandiri dibatasi ke role yang diizinkan
         $allowedSelfRegisterRoles = ['umkm_owner', 'tourist', 'investor_partner'];
+        $request->merge([
+            'email' => Str::lower(trim((string) $request->input('email'))),
+        ]);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -115,6 +118,9 @@ class AuthController extends Controller
 
     public function login(Request $request): JsonResponse
     {
+        $request->merge([
+            'email' => Str::lower(trim((string) $request->input('email'))),
+        ]);
         $validated = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],

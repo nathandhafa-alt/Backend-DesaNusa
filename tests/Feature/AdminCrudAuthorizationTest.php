@@ -494,19 +494,30 @@ class AdminCrudAuthorizationTest extends TestCase
     public function test_approved_village_potential_is_returned_by_the_public_api(): void
     {
         $this->seed();
+        Storage::fake('public');
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
         $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
         $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
 
         Sanctum::actingAs($villageAdmin);
-        $submission = $this->postJson('/api/potentials', [
+        $payload = [
             'village_id' => $villageId,
             'title' => 'Kebun Kopi Desa',
             'category' => 'agriculture',
             'description' => 'Potensi kopi yang dikelola warga.',
+        ];
+        $this->postJson('/api/potentials', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image']);
+        $submission = $this->postJson('/api/potentials', [
+            ...$payload,
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
         ])->assertCreated()
             ->assertJsonPath('data.status', 'draft');
         $potentialId = (int) $submission->json('data.id');
+        $imagePath = $submission->json('data.image');
+        $this->assertStringStartsWith('potentials/', $imagePath);
+        Storage::disk('public')->assertExists($imagePath);
         $this->getJson('/api/potentials')->assertJsonMissing(['id' => $potentialId]);
 
         Sanctum::actingAs($superAdmin);
@@ -524,7 +535,9 @@ class AdminCrudAuthorizationTest extends TestCase
                 'village_id' => $villageId,
                 'title' => 'Kebun Kopi Desa',
                 'status' => 'published',
+                'image' => $imagePath,
             ]);
+        $this->get('/api/media/'.$imagePath)->assertOk();
     }
 
     public function test_pending_content_notifies_authorized_reviewers(): void
@@ -541,6 +554,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'village_id' => $villageId,
             'title' => 'Potensi Notifikasi',
             'category' => 'agriculture',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
         ])->assertCreated();
 
         $this->postJson('/api/opportunities', [

@@ -66,4 +66,16 @@ class AuthRegistrationTest extends TestCase
             'village_id' => $villageId,
         ]);
     }
+
+    public function test_login_normalizes_email_case_and_surrounding_whitespace(): void
+    {
+        $this->seed();
+
+        $this->postJson('/api/auth/login', [
+            'email' => '  SUPERADMIN@DESANUSA.ID  ',
+            'password' => 'password123',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.user.email', 'superadmin@desanusa.id');
+    }
 }
