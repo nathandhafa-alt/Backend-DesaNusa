@@ -1167,11 +1167,26 @@ class AdminManagementController extends Controller
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'address' => ['required', 'string', 'max:2000'],
+            'maps_url' => ['required', 'string', 'url', 'max:2048'],
             'contact_phone' => ['nullable', 'string', 'max:30'],
             'contact_email' => ['required', 'email', 'max:255'],
             'admin_email' => ['prohibited'],
             'admin_password' => ['prohibited'],
         ]);
+
+        if (!$this->isGoogleMapsUrl($validated['maps_url'])) {
+            throw ValidationException::withMessages([
+                'maps_url' => ['Masukkan tautan lokasi Google Maps yang valid.'],
+            ]);
+        }
+        $mapCoordinates = $this->googleMapsCoordinates($validated['maps_url']);
+        if ($mapCoordinates
+            && (abs($mapCoordinates['latitude'] - (float) $validated['latitude']) > 0.0001
+                || abs($mapCoordinates['longitude'] - (float) $validated['longitude']) > 0.0001)) {
+            throw ValidationException::withMessages([
+                'maps_url' => ['Koordinat harus sesuai dengan pin pada tautan Google Maps.'],
+            ]);
+        }
 
         $regionMatches = DB::table('districts')
             ->join('regencies', 'districts.regency_id', '=', 'regencies.id')
@@ -1210,6 +1225,7 @@ class AdminManagementController extends Controller
                 'latitude' => $validated['latitude'] ?? null,
                 'longitude' => $validated['longitude'] ?? null,
                 'address' => $validated['address'],
+                'maps_url' => $validated['maps_url'],
                 'contact_phone' => $validated['contact_phone'] ?? null,
                 'contact_email' => $validated['contact_email'] ?? null,
                 'status' => 'published',
@@ -1249,11 +1265,18 @@ class AdminManagementController extends Controller
             'latitude' => ['nullable', 'required_with:longitude,address', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'required_with:latitude,address', 'numeric', 'between:-180,180'],
             'address' => ['sometimes', 'required', 'string', 'max:2000'],
+            'maps_url' => ['sometimes', 'required', 'string', 'url', 'max:2048'],
             'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'contact_email' => ['sometimes', 'required', 'email', 'max:255'],
             'admin_email' => ['prohibited'],
             'admin_password' => ['prohibited'],
         ]);
+
+        if (isset($validated['maps_url']) && !$this->isGoogleMapsUrl($validated['maps_url'])) {
+            throw ValidationException::withMessages([
+                'maps_url' => ['Masukkan tautan lokasi Google Maps yang valid.'],
+            ]);
+        }
 
         $districtId = (int) ($validated['district_id'] ?? $existing->district_id);
         $districtQuery = DB::table('districts')

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\AccessScopeService;
+use App\Services\ImageStorage;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,8 @@ class InvestmentPartnershipController extends Controller
 {
     public function __construct(
         private readonly AccessScopeService $scopeService,
-        private readonly NotificationService $notificationService
+        private readonly NotificationService $notificationService,
+        private readonly ImageStorage $imageStorage
     )
     {
     }
@@ -85,6 +87,7 @@ class InvestmentPartnershipController extends Controller
             'village_id' => ['required', 'integer', 'exists:villages,id'],
             'investment_category_id' => ['nullable', 'integer', 'exists:investment_categories,id'],
             'title' => ['required', 'string', 'max:255'],
+            'image' => ['required', 'string', 'max:8000000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'description' => ['nullable', 'string'],
             'current_condition' => ['nullable', 'string'],
             'potential_summary' => ['nullable', 'string'],
@@ -105,11 +108,13 @@ class InvestmentPartnershipController extends Controller
         $status = $this->scopeService->userHasPermission($user->id, 'regions.manage')
             ? ($validated['status'] ?? 'draft')
             : 'review';
+        $imagePath = $this->imageStorage->storeJpegDataUrl($validated['image'], 'opportunities');
         $id = DB::table('investment_opportunities')->insertGetId([
             'village_id' => $validated['village_id'],
             'investment_category_id' => $validated['investment_category_id'] ?? null,
             'title' => $validated['title'],
             'slug' => (Str::slug($validated['title']) ?: 'peluang').'-'.Str::lower(Str::random(6)),
+            'image' => $imagePath,
             'description' => $validated['description'] ?? null,
             'current_condition' => $validated['current_condition'] ?? null,
             'potential_summary' => $validated['potential_summary'] ?? null,
@@ -156,6 +161,7 @@ class InvestmentPartnershipController extends Controller
         $validated = $request->validate([
             'investment_category_id' => ['nullable', 'integer', 'exists:investment_categories,id'],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
+            'image' => ['sometimes', 'required', 'string', 'max:8000000', 'regex:/^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/'],
             'description' => ['nullable', 'string'],
             'cooperation_scheme' => ['nullable', 'string', 'max:255'],
             'estimated_cost' => ['nullable', 'numeric', 'min:0'],
@@ -164,6 +170,9 @@ class InvestmentPartnershipController extends Controller
 
         if (!$this->scopeService->userHasPermission($user->id, 'regions.manage')) {
             $validated['status'] = 'review';
+        }
+        if (isset($validated['image'])) {
+            $validated['image'] = $this->imageStorage->storeJpegDataUrl($validated['image'], 'opportunities');
         }
         $status = $validated['status'] ?? $existing->status;
         DB::table('investment_opportunities')->where('id', $id)->update(array_merge($validated, ['updated_at' => now()]));

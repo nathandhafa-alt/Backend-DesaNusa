@@ -256,6 +256,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'latitude' => -7.2,
             'longitude' => 109.9,
             'address' => 'Alamat Desa Baru',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.2%2C109.9',
             'contact_email' => 'kontak-desa-baru@example.test',
         ];
 
@@ -264,9 +265,20 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->assertDatabaseHas('village_profiles', [
             'village_id' => $villageId,
             'contact_email' => 'kontak-desa-baru@example.test',
+            'maps_url' => 'https://www.google.com/maps/search/?api=1&query=-7.2%2C109.9',
             'status' => 'published',
         ]);
         $this->assertDatabaseMissing('user_village_assignments', ['village_id' => $villageId]);
+
+        $missingMaps = $payload;
+        unset($missingMaps['maps_url']);
+        $this->postJson('/api/admin/villages', array_merge($missingMaps, [
+            'code' => '3399999004',
+            'name' => 'Desa Tanpa Maps',
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['maps_url']);
+        $this->assertDatabaseMissing('villages', ['code' => '3399999004']);
 
         $this->postJson('/api/admin/villages', array_merge($payload, [
             'code' => '3399999002',
@@ -534,6 +546,7 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->postJson('/api/opportunities', [
             'village_id' => $villageId,
             'title' => 'Peluang Notifikasi',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
         ])->assertCreated();
 
         $this->postJson('/api/news', [
@@ -569,9 +582,44 @@ class AdminCrudAuthorizationTest extends TestCase
             ->assertJsonFragment(['message' => sprintf('Berita desa "Berita Notifikasi" dari %s menunggu ditinjau.', $villageName)]);
     }
 
+    public function test_village_admin_must_upload_a_photo_when_creating_a_partnership(): void
+    {
+        $this->seed();
+        Storage::fake('public');
+        $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
+        $villageId = (int) DB::table('villages')->where('code', '3304162008')->value('id');
+        Sanctum::actingAs($villageAdmin);
+
+        $payload = [
+            'village_id' => $villageId,
+            'title' => 'Kemitraan Wisata Desa',
+        ];
+        $this->postJson('/api/opportunities', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image']);
+        $this->assertDatabaseMissing('investment_opportunities', [
+            'village_id' => $villageId,
+            'title' => 'Kemitraan Wisata Desa',
+        ]);
+
+        $response = $this->postJson('/api/opportunities', [
+            ...$payload,
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
+        ])->assertCreated();
+        $imagePath = $response->json('data.image');
+        $this->assertStringStartsWith('opportunities/', $imagePath);
+        Storage::disk('public')->assertExists($imagePath);
+        $this->assertDatabaseHas('investment_opportunities', [
+            'id' => $response->json('data.id'),
+            'image' => $imagePath,
+        ]);
+        $this->get('/api/media/'.$imagePath)->assertOk();
+    }
+
     public function test_complaints_and_partnership_proposals_notify_village_admins(): void
     {
         $this->seed();
+        Storage::fake('public');
         $villageAdmin = User::where('email', 'admindesa@desanusa.id')->firstOrFail();
         $investor = User::where('email', 'mitra@desanusa.id')->firstOrFail();
         $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
@@ -588,6 +636,7 @@ class AdminCrudAuthorizationTest extends TestCase
         $opportunity = $this->postJson('/api/opportunities', [
             'village_id' => $villageId,
             'title' => 'Peluang untuk Proposal',
+            'image' => 'data:image/jpeg;base64,ZmFrZQ==',
             'status' => 'published',
         ])->assertCreated();
 
@@ -721,6 +770,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'population_count' => 1200,
             'hamlet_count' => 4,
             'address' => 'Jl. Desa No. 1',
+            'maps_url' => 'https://www.google.com/maps/place/Desa+Profil+Lengkap',
             'contact_phone' => '08123456789',
             'contact_email' => 'kontak@desaprofil.example',
             'vision' => 'Desa maju dan mandiri',
@@ -740,6 +790,7 @@ class AdminCrudAuthorizationTest extends TestCase
             'population_count' => 1200,
             'latitude' => -7.1234567,
             'longitude' => 110.1234567,
+            'maps_url' => 'https://www.google.com/maps/place/Desa+Profil+Lengkap',
             'status' => 'published',
         ]);
         $this->getJson('/api/villages?search=Desa%20Baru&per_page=100')
