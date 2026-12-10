@@ -641,9 +641,22 @@ class AdminCrudAuthorizationTest extends TestCase
         ])->assertCreated();
 
         Sanctum::actingAs($investor);
-        $proposal = $this->postJson('/api/opportunities/'.$opportunity->json('data.id').'/submissions', [
+        $proposalEndpoint = '/api/opportunities/'.$opportunity->json('data.id').'/submissions';
+        $this->postJson($proposalEndpoint, [
             'proposal_title' => 'Proposal kemitraan penguji',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['contact_phone']);
+        $this->postJson($proposalEndpoint, [
+            'proposal_title' => 'Proposal kemitraan penguji',
+            'contact_phone' => 'hubungi saya',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['contact_phone']);
+        $proposal = $this->postJson($proposalEndpoint, [
+            'proposal_title' => 'Proposal kemitraan penguji',
+            'contact_phone' => '+6281234567890',
         ])->assertCreated();
+        $this->assertDatabaseHas('investment_submissions', [
+            'id' => $proposal->json('data.id'),
+            'contact_phone' => '+6281234567890',
+        ]);
 
         $this->assertDatabaseHas('notifications', [
             'notifiable_id' => $villageAdmin->id,
@@ -653,11 +666,32 @@ class AdminCrudAuthorizationTest extends TestCase
             'notifiable_id' => $villageAdmin->id,
             'type' => 'partnership_proposal_submitted',
         ]);
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $superAdmin->id,
+            'type' => 'partnership_proposal_submitted',
+        ]);
 
         Sanctum::actingAs($villageAdmin);
+        $this->getJson('/api/submissions')
+            ->assertOk()
+            ->assertJsonPath('data.0.contact_phone', '+6281234567890');
         $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
             'status' => 'under_review',
         ])->assertOk();
+        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+            'status' => 'completed',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['notes']);
+        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+            'status' => 'accepted',
+        ])->assertOk();
+        $this->postJson('/api/submissions/'.$proposal->json('data.id').'/review', [
+            'status' => 'completed',
+            'notes' => 'Kesepakatan selesai dan laporan sudah diverifikasi.',
+        ])->assertOk();
+        $this->getJson('/api/submissions')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'completed')
+            ->assertJsonPath('data.0.latest_status_note', 'Kesepakatan selesai dan laporan sudah diverifikasi.');
         $this->assertDatabaseHas('notifications', [
             'notifiable_id' => $investor->id,
             'type' => 'partnership_proposal_reviewed',

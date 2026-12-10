@@ -68,6 +68,28 @@ class NotificationService
         $this->store($userIds, $type, $title, $message, $link);
     }
 
+    public function notifySuperAdmins(
+        ?int $actorId,
+        string $type,
+        string $title,
+        string $message,
+        string $link = '/dashboard/notifikasi'
+    ): void {
+        $userIds = DB::table('users')
+            ->join('user_roles', 'users.id', '=', 'user_roles.user_id')
+            ->join('roles', 'user_roles.role_id', '=', 'roles.id')
+            ->where('roles.name', 'super_admin')
+            ->where('users.is_active', true)
+            ->whereNull('users.deleted_at')
+            ->when($actorId !== null, fn ($query) => $query->where('users.id', '!=', $actorId))
+            ->distinct()
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $this->store($userIds, $type, $title, $message, $link);
+    }
+
     public function notifyUser(?int $userId, string $type, string $title, string $message, string $link): void
     {
         if ($userId === null) {

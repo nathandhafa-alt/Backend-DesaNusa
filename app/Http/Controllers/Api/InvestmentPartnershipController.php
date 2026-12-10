@@ -220,9 +220,11 @@ class InvestmentPartnershipController extends Controller
     {
         $user = $request->user();
         $opportunity = DB::table('investment_opportunities')
-            ->where('id', $opportunityId)
-            ->where('status', 'published')
-            ->whereNull('deleted_at')
+            ->join('villages', 'investment_opportunities.village_id', '=', 'villages.id')
+            ->where('investment_opportunities.id', $opportunityId)
+            ->where('investment_opportunities.status', 'published')
+            ->whereNull('investment_opportunities.deleted_at')
+            ->select('investment_opportunities.*', 'villages.name as village_name')
             ->first();
 
         if (!$opportunity) {
@@ -232,6 +234,7 @@ class InvestmentPartnershipController extends Controller
         $validated = $request->validate([
             'organization_name' => ['nullable', 'string', 'max:255'],
             'proposal_title' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['required', 'string', 'max:30', 'regex:/^\+?(?=(?:\D*\d){8,15}\D*$)[0-9\s().-]{8,30}$/'],
             'description' => ['nullable', 'string'],
             'support_form' => ['nullable', 'string'],
             'execution_plan' => ['nullable', 'string'],
@@ -260,6 +263,7 @@ class InvestmentPartnershipController extends Controller
                 'investment_opportunity_id' => $opportunityId,
                 'partner_id' => $partnerId,
                 'proposal_title' => $validated['proposal_title'],
+                'contact_phone' => trim($validated['contact_phone']),
                 'description' => $validated['description'] ?? null,
                 'support_form' => $validated['support_form'] ?? null,
                 'execution_plan' => $validated['execution_plan'] ?? null,
@@ -303,7 +307,15 @@ class InvestmentPartnershipController extends Controller
             (int) $user->id,
             'partnership_proposal_submitted',
             'Proposal kemitraan baru',
-            sprintf('Proposal "%s" memerlukan peninjauan.', $validated['proposal_title'])
+            sprintf('Proposal "%s" memerlukan peninjauan. Investor dapat dihubungi di %s.', $validated['proposal_title'], $validated['contact_phone']),
+            '/dashboard/kemitraan'
+        );
+        $this->notificationService->notifySuperAdmins(
+            (int) $user->id,
+            'partnership_proposal_submitted',
+            'Proposal kemitraan baru',
+            sprintf('Proposal "%s" untuk desa %s memerlukan peninjauan.', $validated['proposal_title'], $opportunity->village_name),
+            '/dashboard/kemitraan'
         );
 
         return response()->json([
@@ -316,11 +328,19 @@ class InvestmentPartnershipController extends Controller
     public function submissions(Request $request): JsonResponse
     {
         $user = $request->user();
+        $latestHistoryIds = DB::table('submission_status_histories')
+            ->select('investment_submission_id')
+            ->selectRaw('MAX(id) as history_id')
+            ->groupBy('investment_submission_id');
 
         $query = DB::table('investment_submissions')
             ->join('investment_opportunities', 'investment_submissions.investment_opportunity_id', '=', 'investment_opportunities.id')
             ->join('villages', 'investment_opportunities.village_id', '=', 'villages.id')
             ->join('partners', 'investment_submissions.partner_id', '=', 'partners.id')
+            ->leftJoinSub($latestHistoryIds, 'latest_history_ids', function ($join) {
+                $join->on('investment_submissions.id', '=', 'latest_history_ids.investment_submission_id');
+            })
+            ->leftJoin('submission_status_histories as latest_history', 'latest_history.id', '=', 'latest_history_ids.history_id')
             ->whereNull('investment_submissions.deleted_at')
             ->select(
                 'investment_submissions.*',
@@ -328,7 +348,9 @@ class InvestmentPartnershipController extends Controller
                 'investment_opportunities.village_id',
                 'villages.name as village_name',
                 'partners.organization_name',
-                'partners.user_id as partner_user_id'
+                'partners.user_id as partner_user_id',
+                DB::raw('COALESCE(investment_submissions.contact_phone, partners.contact_phone) as contact_phone'),
+                'latest_history.notes as latest_status_note'
             );
 
         if ($this->scopeService->userHasPermission($user->id, 'proposals.manage')) {
@@ -374,7 +396,7 @@ class InvestmentPartnershipController extends Controller
                 'rejected',
                 'completed',
             ])],
-            'notes' => ['nullable', 'string'],
+            'notes' => ['nullable', 'required_if:status,completed', 'string'],
         ]);
 
         $now = now();
