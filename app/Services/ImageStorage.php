@@ -25,8 +25,19 @@ class ImageStorage
             ]);
         }
 
+        $disk = config('filesystems.media_disk', 'public');
+        if (
+            config('app.env') === 'production'
+            && $disk === 'public'
+            && !config('filesystems.media_root')
+        ) {
+            throw new RuntimeException(
+                'Penyimpanan foto produksi belum persisten. Pasang Railway Volume atau konfigurasi MEDIA_FILESYSTEM_DISK ke penyimpanan S3.'
+            );
+        }
+
         $path = $directory.'/'.Str::uuid().'.jpg';
-        if (!Storage::disk(config('filesystems.media_disk', 'public'))->put($path, $contents)) {
+        if (!Storage::disk($disk)->put($path, $contents)) {
             throw new RuntimeException('Foto tidak dapat disimpan ke penyimpanan publik.');
         }
 

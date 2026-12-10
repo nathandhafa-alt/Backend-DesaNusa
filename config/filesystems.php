@@ -1,5 +1,7 @@
 <?php
 
+$mediaRoot = env('PUBLIC_MEDIA_ROOT') ?: env('RAILWAY_VOLUME_MOUNT_PATH');
+
 return [
 
     /*
@@ -15,6 +17,7 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
     'media_disk' => env('MEDIA_FILESYSTEM_DISK', 'public'),
+    'media_root' => $mediaRoot,
 
     /*
     |--------------------------------------------------------------------------
@@ -41,7 +44,7 @@ return [
 
         'public' => [
             'driver' => 'local',
-            'root' => env('PUBLIC_MEDIA_ROOT') ?: env('RAILWAY_VOLUME_MOUNT_PATH') ?: storage_path('app/public'),
+            'root' => $mediaRoot ?: storage_path('app/public'),
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
             'throw' => false,

@@ -23,7 +23,7 @@ Laravel is accessible, powerful, and provides tools required for large, robust a
 
 ## Persistent media uploads
 
-Photos uploaded by village admins are stored on the configured media disk and served by the `/api/media` endpoint. On Railway, attach a persistent volume to the API service and set `MEDIA_FILESYSTEM_DISK=public`; the app uses `RAILWAY_VOLUME_MOUNT_PATH` as the media root automatically. For other hosts, set `PUBLIC_MEDIA_ROOT` to a persistent directory. Existing database records whose media files are already missing must have their photos uploaded again.
+Photos uploaded by village admins are stored on the configured media disk and served by the `/api/media` endpoint. On Railway, attach a persistent volume to the API service, mount it to the API service, and set `MEDIA_FILESYSTEM_DISK=public`; the app uses Railway's `RAILWAY_VOLUME_MOUNT_PATH` as the media root automatically. For other hosts, set `PUBLIC_MEDIA_ROOT` to a persistent directory. Alternatively, configure the S3 disk and set `MEDIA_FILESYSTEM_DISK=s3`. Production uploads to the default local media disk are rejected when no persistent root is configured, preventing photos from appearing saved and then disappearing after a restart or on another instance. Existing database records whose media files are already missing must have their photos uploaded again.
 
 ## Learning Laravel
 
