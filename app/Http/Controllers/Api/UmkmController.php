@@ -40,7 +40,10 @@ class UmkmController extends Controller
                 ->where('umkms.verification_status', 'verified');
         } elseif (!$user) {
             return response()->json(['success' => false, 'message' => 'Autentikasi diperlukan.'], 401);
-        } elseif ($this->scopeService->userHasPermission($user->id, 'umkm.manage_own')) {
+        } elseif (
+            $this->scopeService->userHasPermission($user->id, 'umkm.manage_own')
+            && !$this->scopeService->userHasPermission($user->id, 'analytics.view')
+        ) {
             $query->where('umkms.owner_id', $user->id);
         } else {
             $allowed = $this->scopeService->getAllowedVillageIds($user->id);

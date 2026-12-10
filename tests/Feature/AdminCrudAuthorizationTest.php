@@ -433,6 +433,13 @@ class AdminCrudAuthorizationTest extends TestCase
         $this->getJson('/api/umkms')
             ->assertOk()
             ->assertJsonFragment(['id' => $umkmId, 'name' => 'Kecap Kambang Mas']);
+        $superAdmin = User::where('email', 'superadmin@desanusa.id')->firstOrFail();
+        Sanctum::actingAs($superAdmin);
+        $this->getJson('/api/admin/umkms?include_unverified=1')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $umkmId, 'name' => 'Kecap Kambang Mas']);
+        Sanctum::actingAs($villageAdmin);
+
         $this->assertDatabaseHas('audit_logs', [
             'user_id' => $villageAdmin->id,
             'action' => 'umkm.created',
